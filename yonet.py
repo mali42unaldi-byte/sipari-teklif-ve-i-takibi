@@ -146,7 +146,8 @@ def ayarlar():
 
 
 def guncelle():
-    print(f"  Kurulu sürüm: {ayar.surum()}. GitHub kontrol ediliyor...")
+    eski = ayar.surum()
+    print(f"  Kurulu sürüm: {eski}. GitHub kontrol ediliyor...")
     if not calisiyor():
         print("  Önce programı başlatın (BASLAT.bat).")
         return 1
@@ -156,9 +157,11 @@ def guncelle():
         return 1 if guncelleme.durum().get("hata") else 0
     print(f"  Yeni sürüm {yeni} kuruluyor...")
     iste("guncelle")
-    bekle(lambda: saglik() == yeni or guncelleme.durum().get("hata"), 600)
-    if saglik() == yeni:
-        print("  Güncelleme tamamlandı.")
+    # GitHub'ın numara önbelleği geç kalabilir; inen paket "yeni"den de yeni olabilir
+    bitti = lambda: ayar.surum() != eski and saglik() == ayar.surum()
+    bekle(lambda: guncelleme.durum().get("hata") or bitti(), 600)
+    if not guncelleme.durum().get("hata") and bitti():
+        print(f"  Güncelleme tamamlandı: {ayar.surum()}")
         return 0
     print("  Olmadı: " + (guncelleme.durum().get("hata") or "zaman aşımı"))
     return 1

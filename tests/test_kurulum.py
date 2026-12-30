@@ -68,7 +68,7 @@ def kurulum(tmp_path):
 
     def komut(*a):
         return subprocess.run([sys.executable, hedef / "uygulama" / "yonet.py", *a], env=ortam,
-                              capture_output=True, text=True, timeout=200)
+                              capture_output=True, text=True, timeout=60)
 
     def yayinla(s, boz=False):
         (yayin / "VERSION").write_text(s)
@@ -101,6 +101,7 @@ def test_yasam_dongusu(kurulum):
     (k.hedef / "veri" / "benim.txt").write_text("dokunma")
 
     k.yayinla("90.0.0")
+    (k.yayin / "VERSION").write_text("89.0.0")  # önbellekteki eski numara, zip daha yeni
     r = k.komut("guncelle")
     assert r.returncode == 0, r.stdout + r.stderr
     assert k.surum() == "90.0.0"
