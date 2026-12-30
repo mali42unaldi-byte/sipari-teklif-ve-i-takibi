@@ -242,7 +242,9 @@ def test_fiyat_hesabi(c):
     assert fiyat.Fiyatlar(d).liste["SP505015"] == 110.11
     d.close()
     c.post("/fiyatlar/kur", kur="60")
-    assert fiyat.Fiyatlar(vt.baglan()).hepsi("SC4")[0] == 30
+    d = vt.baglan()
+    assert fiyat.Fiyatlar(d).hepsi("SC4")[0] == 30
+    d.close()
     assert "geri dönüyor" in c.post("/fiyatlar/kod", eski="SC4", kod="SC4", ad="Sac", baz="KPC").get_data(as_text=True)
     assert "kullanılıyor" in c.post("/fiyatlar/kod", eski="SC4", sil="1").get_data(as_text=True)
 
@@ -300,7 +302,9 @@ def test_eksikler_sirayla_dagitilir(c):
     assert f"/isler/{ikinci}" in s and f'/isler/{ilk}"' not in s
     c.post(f"/eksikler/{u}/siparis", miktar="10", tedarikci="Örnek Metal", beklenen="2030-01-01")
     assert "Yeterli miktar" in c.get("/eksikler").get_data(as_text=True) and c.stok()["yolda"] == 10
-    t = vt.baglan().execute("SELECT id FROM tedarik").fetchone()[0]
+    d = vt.baglan()
+    t = d.execute("SELECT id FROM tedarik").fetchone()[0]
+    d.close()
     c.post(f"/tedarik/{t}", miktar="4")
     assert (c.stok()["mevcut"], c.stok()["yolda"]) == (9, 6)
     assert "eksik olan sipariş yok" in c.get("/eksikler").get_data(as_text=True)
