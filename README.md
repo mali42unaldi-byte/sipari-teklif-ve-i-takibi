@@ -2,7 +2,7 @@
 
 Sac, profil, boru satışı ve kesim-büküm işleri için teklif, stok ve iş emri takibi. Windows 10/11 (64 bit) bilgisayarda çalışır, tarayıcıdan kullanılır; telefon ve masaüstüne uyumludur.
 
-- **Teklif:** peşin / 30 / 60 / 90 / 120 gün fiyatı, tevkifat, iskonto, PDF ve fatura Excel'i; tek tıkla iş emrine dönüşür
+- **Teklif:** peşin / 30 / 60 / 90 / 120 gün fiyatı, tevkifat, iskonto, PDF ve fatura Excel'i; tek tıkla siparişe dönüşür, stoktan düşer
 - **Fiyatlar:** dolar kuru, vade ve iskonto oranları, sac/lama/köşebent endeksleri, profil ve boru listesi
 - **Kesim ölçüleri:** `1500x2, 850x4` yazılır; kaç boy gerektiği hesaplanır
 - **Eksikler:** siparişi alınmış ama stokta olmayan ürünler ve tedarikçiden beklenenler

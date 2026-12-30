@@ -57,6 +57,7 @@
 <li class="satir"><a class="ana" href="{{ url_for('urun_detay', urun_id=u.id) }}">
   <span class="ust"><b>{{ u.ad }}</b></span>
   <span class="alt">{{ u.kod }}{% if u.raf %} · Raf {{ u.raf }}{% endif %}{% if u.ayrilan %} · {{ u.ayrilan|sayi }} ayrıldı{% endif %}{% if u.yolda %} · {{ u.yolda|sayi }} yolda{% endif %}</span></a>
+  {% if u.fiyat %}<span class="miktar fiyat"><b>{{ u.adet_fiyat|para }}</b><small>{% if u.birim == 'ad' %}TL/ad{% else %}{{ u.fiyat|para }} TL/{{ u.birim }}{% endif %}</small></span>{% endif %}
   <span class="miktar {{ 'kirmizi' if u.kullanilabilir < 0 else 'turuncu' if u.azalan }}"><b>{{ u.kullanilabilir|sayi }}</b><small>{% if u.azalan %}{{ ikon('uyari') }}{% endif %}{% if u.kritik %}en az {{ u.kritik|sayi }}{% else %}adet{% endif %}</small></span>
 </li>
 {%- endmacro %}

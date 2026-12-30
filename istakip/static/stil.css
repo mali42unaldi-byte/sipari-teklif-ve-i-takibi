@@ -206,3 +206,10 @@ section.kart.liste,section.kart.kaydir,section.kart.eksik-kart{padding-left:0;pa
 .takim-kalem{grid-template-columns:150px minmax(0,1fr) 80px 36px}.takim-kalem label input{margin:0}.takim-kalem .kod input{font-weight:600}.takim-kalem .stok-bilgi{grid-column:1/-1}.takim-kalem .stok-bilgi:empty{display:none}
 @media(max-width:760px){#takim-ekle{flex:1 1 100%}.takim-kalem{grid-template-columns:minmax(0,1fr) 76px 36px}.takim-kalem .ad{grid-column:1/-1;grid-row:2}}
 .form-alt:has(.dugme+.dugme){display:flex;flex-wrap:wrap}.form-alt:has(.dugme+.dugme) .dugme{flex:1 1 220px}
+
+/* 1.4: tek tuşla sipariş, toplu stok, listede fiyat */
+.kur-serit{display:flex;align-items:center;gap:10px;margin-top:16px;padding:12px 16px}.kur-serit label{flex:1;margin:0}.kur-serit label .alt{display:block}.kur-serit input[name=kur]{width:96px;text-align:right;font-weight:600;margin:0}
+.serit a{text-decoration:underline}.siparis{display:flex;gap:24px;align-items:flex-end;justify-content:space-between;padding:16px;margin-bottom:16px;scroll-margin-top:16px}.siparis h2{margin:0 0 4px}.siparis .cipler{margin-top:12px}.siparis-sag{display:flex;flex-direction:column;gap:10px;min-width:220px;text-align:center}.siparis-sag label{text-align:left}
+.vade{margin-bottom:14px}.satir .fiyat{margin-left:auto;margin-right:22px}.satir .fiyat b{font-size:15px}.sayim input[name]{width:110px}.sayim input:focus{position:relative}
+@media(max-width:760px){.siparis{flex-direction:column;align-items:stretch}.kur-serit label .alt{display:none}.vade a{padding:0 6px;font-size:13px}.satir .fiyat{margin-right:10px}.satir .fiyat b{font-size:14px}.sayim input[name]{width:72px;min-width:0}.sayim th{white-space:normal}}
+.kur-serit+.serit{margin-top:16px}

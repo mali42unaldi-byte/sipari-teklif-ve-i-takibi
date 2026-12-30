@@ -1,0 +1,14 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}Stok gir{% endblock %}
+{% block icerik %}
+<a class="geri" href="{{ url_for('stok_listesi') }}">{{ ikon('geri') }}Stok</a>
+<header class="tepe"><div><h1>Stok gir</h1><p class="alt">Depodaki adedi ve kaç adede inince uyarılacağınızı yazın. Yalnızca değiştirdikleriniz kaydedilir.</p></div></header>
+<div class="arac"><form class="ara" role="search">{{ ikon('ara') }}<input type="search" name="q" value="{{ q }}" placeholder="Stok kodu veya ürün" aria-label="Ürün ara"></form></div>
+<form method="post" class="form" data-koru><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="geri" value="{{ url_for('stok_sayim', q=q or None, p=sayfa) }}">
+<section class="kart kaydir"><table class="tablo giris sayim"><tr><th class="sol">Ürün</th><th>Mevcut adet</th><th>Uyarı seviyesi</th></tr>
+{% for u in urunler %}{% set m, k = u.mevcut|sayi, u.kritik|sayi %}<tr><td class="sol"><b>{{ u.kod }}</b><span class="alt">{{ u.ad }}{% if u.ayrilan %} · {{ u.ayrilan|sayi }} siparişte{% endif %}</span></td>
+<td><input type="hidden" name="id" value="{{ u.id }}"><input type="hidden" name="eski_mevcut" value="{{ m }}"><input name="mevcut" value="{{ m }}" inputmode="decimal" aria-label="{{ u.kod }} mevcut" autocomplete="off"></td>
+<td><input type="hidden" name="eski_kritik" value="{{ k }}"><input name="kritik" value="{{ k }}" inputmode="decimal" aria-label="{{ u.kod }} uyarı seviyesi" autocomplete="off"></td></tr>{% else %}<tr><td class="sol" colspan="3">Ürün bulunamadı.</td></tr>{% endfor %}</table></section>
+<div class="form-alt"><button class="dugme buyuk">Kaydet</button></div></form>
+{% if sayfa_sayisi > 1 %}<nav class="sayfalar" aria-label="Sayfalar">{% if sayfa > 1 %}<a class="dugme sade" href="{{ url_for('stok_sayim', q=q or None, p=sayfa-1) }}">Önceki</a>{% endif %}<span>{{ sayfa }} / {{ sayfa_sayisi }} · {{ toplam }} ürün</span>{% if sayfa < sayfa_sayisi %}<a class="dugme sade" href="{{ url_for('stok_sayim', q=q or None, p=sayfa+1) }}">Sonraki</a>{% endif %}</nav>{% endif %}
+{% endblock %}

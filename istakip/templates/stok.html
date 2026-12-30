@@ -1,14 +1,15 @@
 {% extends "temel.html" %}{% from "parca.html" import ikon, stok_satiri %}
 {% block baslik %}Stok{% endblock %}{% block canli %}data-canli{% endblock %}
 {% block icerik %}
-<header class="tepe"><h1>Stok</h1><div class="dugmeler"><a class="dugme sade" href="{{ url_for('stok_excel') }}">Excel indir</a><a class="dugme" href="{{ url_for('urun_form') }}">{{ ikon('arti') }}Ürün</a></div></header>
+<header class="tepe"><div><h1>Stok ve fiyatlar</h1><p class="alt">Fiyatlar güncel dolar kuruyla, KDV hariç</p></div><div class="dugmeler"><a class="dugme sade" href="{{ url_for('stok_sayim') }}">Stok gir</a><a class="dugme sade" href="{{ url_for('stok_excel') }}">Excel indir</a><a class="dugme" href="{{ url_for('urun_form') }}">{{ ikon('arti') }}Ürün</a></div></header>
 <div class="arac">
-  <form class="ara" role="search">{{ ikon('ara') }}<input type="search" name="q" value="{{ q }}" placeholder="Stok kodu, ürün veya raf" aria-label="Ürün ara">{% if azalan %}<input type="hidden" name="s" value="azalan">{% endif %}</form>
-  <div class="secim"><a href="{{ url_for('stok_listesi', q=q or None) }}" {% if not azalan %}aria-current="true"{% endif %}>Tümü</a><a href="{{ url_for('stok_listesi', s='azalan', q=q or None) }}" {% if azalan %}aria-current="true"{% endif %}>Azalan ({{ sayilar.azalan }})</a></div>
+  <form class="ara" role="search">{{ ikon('ara') }}<input type="search" name="q" value="{{ q }}" placeholder="Stok kodu, ürün veya raf" aria-label="Ürün ara">{% if azalan %}<input type="hidden" name="s" value="azalan">{% endif %}{% if odeme %}<input type="hidden" name="o" value="{{ odeme }}">{% endif %}</form>
+  <div class="secim"><a href="{{ url_for('stok_listesi', o=odeme or None, q=q or None) }}" {% if not azalan %}aria-current="true"{% endif %}>Tümü</a><a href="{{ url_for('stok_listesi', o=odeme or None, s='azalan', q=q or None) }}" {% if azalan %}aria-current="true"{% endif %}>Azalan ({{ sayilar.azalan }})</a></div>
 </div>
+<div class="secim vade" aria-label="Ödeme şekli">{% for o in odemeler %}<a href="{{ url_for('stok_listesi', o=loop.index0 or None, q=q or None, s='azalan' if azalan else None, p=sayfa if sayfa > 1 else None) }}" {% if loop.index0 == odeme %}aria-current="true"{% endif %}>{{ o }}</a>{% endfor %}</div>
 <ul class="kart liste">{% for u in urunler %}{{ stok_satiri(u) }}{% else %}<li class="bos">{{ 'Aramanızla eşleşen ürün yok.' if q else 'Azalan ürün yok.' if azalan else 'Henüz ürün yok. Ayarlar sayfasından Excel dosyanızı aktarabilirsiniz.' }}</li>{% endfor %}</ul>
 {% if sayfa_sayisi > 1 %}<nav class="sayfalar" aria-label="Sayfalar">
-  {% if sayfa > 1 %}<a class="dugme sade" href="{{ url_for('stok_listesi', q=q or None, s='azalan' if azalan else None, p=sayfa-1) }}">Önceki</a>{% endif %}
+  {% if sayfa > 1 %}<a class="dugme sade" href="{{ url_for('stok_listesi', o=odeme or None, q=q or None, s='azalan' if azalan else None, p=sayfa-1) }}">Önceki</a>{% endif %}
   <span>{{ sayfa }} / {{ sayfa_sayisi }} · {{ toplam }} ürün</span>
-  {% if sayfa < sayfa_sayisi %}<a class="dugme sade" href="{{ url_for('stok_listesi', q=q or None, s='azalan' if azalan else None, p=sayfa+1) }}">Sonraki</a>{% endif %}</nav>{% endif %}
+  {% if sayfa < sayfa_sayisi %}<a class="dugme sade" href="{{ url_for('stok_listesi', o=odeme or None, q=q or None, s='azalan' if azalan else None, p=sayfa+1) }}">Sonraki</a>{% endif %}</nav>{% endif %}
 {% endblock %}

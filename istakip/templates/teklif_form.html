@@ -29,7 +29,7 @@
     <label>Teklif opsiyonu<input name="opsiyon" type="date" value="{{ t.opsiyon }}" required></label>
     <label>İlgili kişi<input name="yetkili" value="{{ t.yetkili }}"></label>
     <label>Telefon<input name="telefon" type="tel" value="{{ t.telefon }}"></label>
-    <label>Tevkifat<select name="tevkifat"><option value="0">%0</option><option value="50" {% if t.tevkifat == 50 %}selected{% endif %}>%50</option></select></label>
+    <label>KDV / tevkifat<select name="tevkifat"><option value="0">B1 · KDV %20</option><option value="50" {% if t.tevkifat == 50 %}selected{% endif %}>B1 · Tevkifat %50</option></select></label>
     <div class="genis"><span class="etiket-yazi">Ödeme şekli</span><div class="secim radyo">{% for o in odeme %}<label><input type="radio" name="odeme" value="{{ loop.index0 }}" {% if t.odeme == loop.index0 %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}</div></div>
     <datalist id="personel">{% for p in personel %}<option value="{{ p }}">{% endfor %}</datalist><datalist id="birimler">{% for b in ['kg', 'm', 'ad', 'tk'] %}<option value="{{ b }}">{% endfor %}</datalist>
   </section>

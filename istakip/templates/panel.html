@@ -10,6 +10,9 @@
   <a href="/stok?s=azalan" class="kutu"><span>Azalan stok</span><b class="{{ 'turuncu' if sayilar.azalan }}">{{ sayilar.azalan }}</b></a>
   <a href="/eksikler" class="kutu"><span>Stokta olmayan</span><b class="{{ 'kirmizi' if sayilar.eksik }}">{{ sayilar.eksik }}</b></a>
 </section>
+{% if f.kodlar %}<form method="post" action="{{ url_for('fiyat_kur') }}" class="kart kur-serit"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="geri" value="/">
+  <label for="kur"><b>Dolar kuru</b><span class="alt">Değişince bütün fiyatlar yeniden hesaplanır</span></label><input id="kur" name="kur" value="{{ f.kur|sayi }}" inputmode="decimal" autocomplete="off" required><button class="dugme sade">Güncelle</button></form>{% endif %}
+{% if f.kodlar and not stok_girilmis %}<p class="serit turuncu">{{ ikon('uyari') }}<span>Excel’de stok miktarı olmadığı için bütün stoklar sıfır. Azalan stok uyarısının çalışması için <a href="{{ url_for('stok_sayim') }}">stok adetlerini girin</a>.</span></p>{% endif %}
 {% if excel_oto[0][:10] == bugun %}<p class="serit yesil">{{ ikon('tamam') }}<span>{{ excel_oto[2] }}</span></p>{% endif %}
 {% if not urun_var %}
 <section class="kart bos"><h2>Başlamak için Excel dosyanızı seçin</h2>

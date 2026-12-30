@@ -92,7 +92,7 @@ def test_tum_sayfalar_acilir(c):
     i = c.is_ac(u, acil="1", termin="2020-01-01", notlar="<script>x</script>", telefon="0332 000")
     for yol in ["/", "/ekran", "/isler", "/isler?g=pano", "/isler?s=geciken", "/isler?s=teslim&q=ş", "/isler/yeni",
                 f"/isler/{i}", f"/isler/{i}/duzenle", f"/isler/{i}/yazdir", "/stok", "/stok?s=azalan&p=9",
-                "/teklif", "/musteriler", "/musteriler?q=a&p=2", "/musteriler/yeni", "/takimlar", "/takimlar/yeni", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
+                "/teklif", "/musteriler", "/musteriler?q=a&p=2", "/musteriler/yeni", "/takimlar", "/takimlar/yeni", "/stok/sayim", "/stok?o=4", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
                 f"/api/kesim?olcu=1500x2&urun={u}", "/stok/yeni", f"/stok/{u}", f"/stok/{u}/duzenle", "/ayarlar", "/stok/excel", "/ayarlar/yedek",
                 "/saglik", "/manifest.webmanifest", "/api/urunler?q=pro", "/api/musteriler?q=deneme as"]:
         r = c.get(yol)
@@ -429,3 +429,28 @@ def test_takim(c):
         assert "Kepçe</option>" in c.get(yol).get_data(as_text=True)
     c.post("/takimlar/1/sil")
     assert c.get("/takimlar/1").status_code == 404
+
+
+def test_siparis_ve_toplu_stok(c):
+    _fiyat_kur(c)
+    a, b = c.urun("A1", "0", "0"), c.urun("B1", "5", "0")
+    satir = dict(id=[a, b], eski_mevcut=["0", "5"], eski_kritik=["0", "0"])
+    assert "2 ürün" in c.post("/stok/sayim", mevcut=["10", "5"], kritik=["7", "1"], **satir).get_data(as_text=True)
+    assert "eksi olamaz" in c.post("/stok/sayim", mevcut=["-1", "5"], kritik=["7", "1"], **satir).get_data(as_text=True)
+    d = vt.baglan()
+    oku = lambda u: tuple(d.execute("SELECT mevcut, kullanilabilir, azalan FROM stok WHERE id = ?", (u,)).fetchone())
+    assert (oku(a), oku(b)) == ((10, 10, 0), (5, 5, 0))
+    # sayfa açıkken stok değiştiyse dokunulmayan kutu eskiyi geri yazmaz
+    c.post("/stok/sayim", id=[b], mevcut=["3"], eski_mevcut=["3"], kritik=["2"], eski_kritik=["1"])
+    assert oku(b)[0] == 5
+    _teklif(c, [dict(urun_id=a, kalem_ad="A", adet="4", birim_fiyat="10")])
+    tid = d.execute("SELECT MAX(id) FROM teklif").fetchone()[0]
+    s = c.post(f"/teklif/{tid}/siparis", asama=["Büküm"]).get_data(as_text=True)
+    assert "siparişe dönüştü" in s and "Stok azaldı: A1 (6)" in s
+    assert oku(a) == (10, 6, 1)
+    c.post(f"/teklif/{tid}/siparis")
+    assert d.execute("SELECT COUNT(*) FROM is_emri").fetchone()[0] == 1
+    is_id = d.execute("SELECT id FROM is_emri").fetchone()[0]
+    c.post(f"/isler/{is_id}/asama", hedef=2, konum=0)
+    assert oku(a) == (6, 6, 1)
+    d.close()

@@ -46,6 +46,31 @@ def stok_isle(db, urun_id, tur, miktar, aciklama=""):
             raise Hata("Geçersiz işlem.")
 
 
+def toplu_sayim(db, f):
+    """Listeden girilen mevcut ve kritik değerleri; yalnızca kullanıcının değiştirdiği kutular yazılır."""
+    alan = [f.getlist(a) for a in ("id", "mevcut", "eski_mevcut", "kritik", "eski_kritik")]
+    if len({len(a) for a in alan}) != 1:
+        raise Hata("Satırlar okunamadı, sayfayı yenileyin.")
+    n = 0
+    with islem(db):
+        for uid, mevcut, em, kritik, ek in zip(*alan):
+            u = db.execute("SELECT kod FROM urun WHERE id = ? AND aktif = 1", (uid,)).fetchone()
+            if not u or (mevcut.strip() == em and kritik.strip() == ek):
+                continue
+            if mevcut.strip() != em:
+                yeni = sayi(mevcut, f"{u['kod']} için mevcut", 0)
+                if yeni < 0:
+                    raise Hata(f"{u['kod']}: mevcut stok eksi olamaz.")
+                sayim(db, int(uid), yeni, "Toplu stok girişi")
+            if kritik.strip() != ek:
+                yeni = sayi(kritik, f"{u['kod']} için uyarı seviyesi", 0)
+                if yeni < 0:
+                    raise Hata(f"{u['kod']}: uyarı seviyesi eksi olamaz.")
+                db.execute("UPDATE urun SET kritik = ? WHERE id = ?", (yeni, uid))
+            n += 1
+    return n
+
+
 def urun_kaydet(db, f, urun_id=None):
     kod, ad = kod_duzelt(f.get("kod")), " ".join((f.get("ad") or "").split())
     if not kod or not ad:

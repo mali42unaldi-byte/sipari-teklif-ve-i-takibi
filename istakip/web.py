@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file,
                    session, url_for)
+from werkzeug.datastructures import MultiDict
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import __version__, ayar, excel, fiyat, guncelleme, isler, kesim, takim, teklif
@@ -209,7 +210,8 @@ def panel():
         azalan=db().execute("SELECT * FROM stok WHERE azalan ORDER BY kullanilabilir - kritik, kod LIMIT 8")
         .fetchall(),
         excel_oto=_ayar("excel_oto").partition("|"),
-        urun_var=db().execute("SELECT 1 FROM fiyat_kod LIMIT 1").fetchone())
+        urun_var=db().execute("SELECT 1 FROM fiyat_kod LIMIT 1").fetchone(), f=fiyat.Fiyatlar(db()),
+        stok_girilmis=db().execute("SELECT 1 FROM urun WHERE aktif = 1 AND (mevcut <> 0 OR kritik > 0) LIMIT 1").fetchone())
 
 
 @app.get("/ekran")
@@ -373,7 +375,11 @@ SAYFA = 60
 
 
 @app.get("/stok")
+@app.get("/stok/sayim", endpoint="stok_sayim")
 def stok_listesi():
+    giris = request.path == "/stok/sayim"
+    odeme = request.args.get("o", 0, type=int)
+    odeme = odeme if odeme in range(5) else 0
     q, azalan = request.args.get("q", "").strip(), request.args.get("s") == "azalan"
     sayfa = max(1, min(request.args.get("p", 1, type=int), 10 ** 6))
     kosul, p = ["1"], []
@@ -386,7 +392,11 @@ def stok_listesi():
     toplam = db().execute(f"SELECT COUNT(*) FROM stok WHERE {k}", p).fetchone()[0]
     urunler = db().execute(f"SELECT * FROM stok WHERE {k} ORDER BY azalan DESC, kod LIMIT ? OFFSET ?",
                            (*p, SAYFA, (sayfa - 1) * SAYFA)).fetchall()
-    return render_template("stok.html", urunler=urunler, q=q, azalan=azalan, sayfa=sayfa, toplam=toplam,
+    f = fiyat.Fiyatlar(db())
+    urunler = [{**dict(u), "fiyat": (b := f.birim(u["endeks"], odeme)),
+                "adet_fiyat": None if b is None else b * fiyat.d(u["birim_miktar"])} for u in urunler]
+    return render_template("stok_sayim.html" if giris else "stok.html", urunler=urunler, odeme=odeme, odemeler=fiyat.ODEME,
+                           q=q, azalan=azalan, sayfa=sayfa, toplam=toplam,
                            sayfa_sayisi=max(1, -(-toplam // SAYFA)))
 
 
@@ -433,6 +443,13 @@ def urun_sil(urun_id):
     isler.urun_sil(db(), urun_id)
     flash("Ürün silindi.", "tamam")
     return redirect(url_for("stok_listesi"))
+
+
+@app.post("/stok/sayim")
+def stok_sayim_kaydet():
+    n = isler.toplu_sayim(db(), request.form)
+    flash(f"{n} ürün güncellendi." if n else "Değişen satır yok.", "tamam")
+    return redirect(_geri())
 
 
 @app.get("/stok/excel")
@@ -758,7 +775,30 @@ def teklif_detay(tid):
     degisen = [k for k in t["kalemler"] if not k["elle"] and k["endeks"]
                and (y := f.birim(k["endeks"], t["odeme"])) is not None and fiyat.d(k["birim_fiyat"]) != y]
     return render_template("teklif_detay.html", t=t, odeme=fiyat.ODEME, durumlar=teklif.DURUM,
-                           degisen=len(degisen) if t["durum"] == "acik" else 0, kur=float(f.kur))
+                           degisen=len(degisen) if t["durum"] == "acik" else 0, kur=float(f.kur),
+                           asamalar=_form_verisi()["asamalar"])
+
+
+@app.post("/teklif/<int:tid>/siparis")
+def teklif_siparis(tid):
+    """Teklifi tek tuşla siparişe (iş emrine) çevirir; ürünler o anda kullanılabilir stoktan düşer."""
+    t = teklif.oku(db(), tid) or abort(404)
+    if not t["is_acilabilir"]:
+        raise Hata("Bu teklif zaten siparişe dönüştürülmüş ya da olumsuz.")
+    al = lambda a: [str(k[a] if k[a] is not None else "") for k in t["kalemler"]]
+    is_id = isler.is_kaydet(db(), MultiDict([
+        *((a, t[a] or "") for a in ("musteri", "yetkili", "telefon", "notlar")),
+        ("termin", request.form.get("termin", "")), *(("asama", a) for a in request.form.getlist("asama")),
+        *((ad, x) for ad, a in dict(urun_id="urun_id", kalem_ad="ad", adet="adet", birim_miktar="birim_miktar",
+                                    birim="birim", aciklama="aciklama", kesim="kesim").items() for x in al(a))]),
+        teklif_id=tid)
+    flash("Teklif siparişe dönüştü, ürünler kullanılabilir stoktan düşüldü.", "tamam")
+    azalan = db().execute("SELECT kod, kullanilabilir FROM stok WHERE azalan AND id IN "
+                          "(SELECT urun_id FROM is_kalem WHERE is_id = ?) ORDER BY kullanilabilir", (is_id,)).fetchall()
+    if azalan:
+        flash("Stok azaldı: " + ", ".join(f"{u['kod']} ({bicim(u['kullanilabilir'])})" for u in azalan[:6])
+              + (f" ve {len(azalan) - 6} ürün daha" if len(azalan) > 6 else ""), "stok")
+    return redirect(url_for("is_detay", is_id=is_id))
 
 
 @app.get("/teklif/<int:tid>/yazdir")
@@ -811,7 +851,7 @@ def fiyat_kur():
     with islem(db()) as d:
         fiyat.kur_yaz(d, request.form.get("kur"))
     flash("Dolar kuru değişti, bütün fiyatlar güncellendi.", "tamam")
-    return redirect(url_for("fiyatlar"))
+    return redirect(_geri() if request.form.get("geri") else url_for("fiyatlar"))
 
 
 @app.post("/fiyatlar/oran")
