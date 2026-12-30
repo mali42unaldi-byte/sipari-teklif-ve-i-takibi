@@ -46,7 +46,7 @@ jobs:
         shell: cmd
         run: |
           rem Cift tiklama gibi: ayri pencerede acilir, pencere kapaninca program calismaya devam etmeli
-          powershell -Command "Start-Process -Wait \"$env:LOCALAPPDATA\IsTakip\BASLAT.bat\""
+          powershell -Command "Start-Process \"$env:LOCALAPPDATA\IsTakip\BASLAT.bat\""
           ping -n 6 127.0.0.1 >nul
           curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://localhost:5077/saglik || exit /b 1
           echo 0.0.1> "%LOCALAPPDATA%\IsTakip\uygulama\VERSION"
