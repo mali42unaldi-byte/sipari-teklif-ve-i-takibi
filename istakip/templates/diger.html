@@ -1,4 +1,4 @@
 {% extends "temel.html" %}{% from "parca.html" import ikon %}{% block baslik %}Diğer{% endblock %}
 {% block icerik %}<header class="tepe"><h1>Diğer</h1></header>
-<ul class="kart liste">{% for adres, ik, ad in [('/musteriler', 'kisi', 'Müşteriler'), ('/eksikler', 'uyari', 'Eksikler'), ('/fiyatlar', 'fiyat', 'Fiyatlar'), ('/ekran', 'ekran', 'Atölye Ekranı'), ('/ayarlar', 'ayar', 'Ayarlar')] %}
+<ul class="kart liste">{% for adres, ik, ad in [('/takimlar', 'takim', 'Takımlar'), ('/musteriler', 'kisi', 'Müşteriler'), ('/eksikler', 'uyari', 'Eksikler'), ('/fiyatlar', 'fiyat', 'Fiyatlar'), ('/ekran', 'ekran', 'Atölye Ekranı'), ('/ayarlar', 'ayar', 'Ayarlar')] %}
 <li class="satir"><a class="ana diger" href="{{ adres }}">{{ ikon(ik) }}{{ ad }}{% if ik == 'uyari' and sayilar.eksik %}<span class="etiket acil">{{ sayilar.eksik }}</span>{% endif %}</a>{{ ikon('ileri') }}</li>{% endfor %}</ul>{% endblock %}

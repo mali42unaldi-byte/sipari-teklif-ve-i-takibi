@@ -295,7 +295,9 @@ if (tForm) {
 /* ---------- kesim ölçüleri ---------- */
 let kesimBekle;
 async function kesimBak(satir) {
-  const g = $('[data-kesim]', satir), b = $('.kesim-bilgi', satir), olcu = g.value;
+  const g = $('[data-kesim]', satir);
+  if (!g) return;
+  const b = $('.kesim-bilgi', satir), olcu = g.value;
   b.className = 'kesim-bilgi';
   if (!olcu.trim()) { b.textContent = ''; return; }
   let d;
@@ -336,6 +338,31 @@ if (kalemler) {
     if (tForm) hesapla();
     if (!kalemler.children.length) $('#kalem-ekle').click();
   });
+}
+
+const takimEkle = $('#takim-ekle');
+if (takimEkle) {
+  const sec = $('select', takimEkle), kac = $('[data-takim-adet]', takimEkle);
+  kac.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('button', takimEkle).click(); } };
+  $('button', takimEkle).onclick = async () => {
+    const n = sayiOku(kac.value);
+    if (!sec.value) { sec.focus(); return; }
+    if (!(n > 0)) { bildir('Takım sayısı sıfırdan büyük olmalı.', 'hata'); kac.focus(); return; }
+    let parcalar;
+    try { parcalar = await (await fetch(`/api/takim/${sec.value}`)).json(); } catch { return bildir('Takım alınamadı, yeniden deneyin.', 'hata'); }
+    for (const p of parcalar) {
+      let satir = kalemler.lastElementChild;
+      if (!satir || $$('input', satir).some(x => ['urun_id', 'kalem_ad', 'kod_giris'].includes(x.name) && x.value)) {
+        kalemler.append($('#kalem-sablon').content.cloneNode(true));
+        satir = kalemler.lastElementChild;
+      }
+      $('[name=adet]', satir).value = trYaz(Math.round(p.adet * n * 1e4) / 1e4);
+      urunKoy(satir, p);
+    }
+    if (tForm) hesapla();
+    bildir(`${parcalar.length} parça eklendi`, 'tamam');
+    sec.value = ''; kac.value = '1';
+  };
 }
 
 /* ---------- atölye ekranı ---------- */

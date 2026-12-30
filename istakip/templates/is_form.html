@@ -1,4 +1,4 @@
-{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani %}
+{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani, kalem_ekle %}
 {% block baslik %}{{ baslik }}{% endblock %}
 {% macro kalem(k) %}
 <div class="kalem">
@@ -28,7 +28,7 @@
   <h2>Ürünler</h2>
   <section class="kart kalemler">
     <div id="kalemler">{% for k in (i.kalemler if i and i.kalemler else [none]) %}{{ kalem(k) }}{% endfor %}</div>
-    <button type="button" class="dugme sade" id="kalem-ekle">{{ ikon('arti') }}Satır ekle</button>
+    {{ kalem_ekle(takimlar) }}
     <template id="kalem-sablon">{{ kalem(none) }}</template>
   </section>
   {% if konum == 0 %}

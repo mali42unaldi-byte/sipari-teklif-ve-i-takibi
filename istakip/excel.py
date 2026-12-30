@@ -10,7 +10,7 @@ from pathlib import Path
 import openpyxl
 from openpyxl.styles import Font
 
-from . import ayar, fiyat
+from . import ayar, fiyat, takim
 from .db import Hata, islem, kod_duzelt, sade, sayi, simdi, yedekle
 from .isler import musteri_ekle, sayim
 
@@ -38,7 +38,7 @@ def _tablo(satirlar, gerekli):
 
 def _fiyat_oku(dosya):
     """Fiyat kodlarını formülleriyle, iskonto/vade oranlarını ve liste fiyatlarını okur."""
-    sonuc = dict(kodlar={}, liste={}, oran=None, kur=None)
+    sonuc = dict(kodlar={}, liste={}, oran=None, kur=None, takim=[])
     formullu = openpyxl.load_workbook(dosya, read_only=True)
     degerli = openpyxl.load_workbook(dosya, read_only=True, data_only=True)
     for sayfa in degerli.worksheets:
@@ -84,7 +84,7 @@ def _fiyat_oku(dosya):
                 sonuc["kodlar"][kod] = k
     # Teklif formunun başlığı, banka hesapları ve alt notları
     if "NewOrder" in degerli.sheetnames:
-        h = [list(s[:16]) for s in degerli["NewOrder"].iter_rows(values_only=True, max_row=60)]
+        h = [list(s[:45]) for s in degerli["NewOrder"].iter_rows(values_only=True, max_row=60)]
         g = lambda i, j: str(h[i][j] or "").strip() if i < len(h) and j < len(h[i]) else ""
         sonuc["metin"] = {
             "unvan": " ".join(g(4, 9).split()),
@@ -92,6 +92,16 @@ def _fiyat_oku(dosya):
             "teklif_not": "\n".join(g(i, 9).lstrip("• ") for i in range(40, 45) if g(i, 9).startswith("•")),
             "banka": "\n".join(" · ".join(filter(None, (g(i, 14), g(i, 10)))) for i in range(48, 58)
                                if re.match(r"TR\d\d", g(i, 10)))}
+        # Formun sağındaki alt alta kod listeleri (20. sütundan sonrası) hazır takımlardır
+        for j in range(20, 45):
+            kodlar = []
+            for i in range(len(h) + 1):
+                kod = kod_duzelt(_metin(h[i][j])) if i < len(h) and j < len(h[i]) else ""
+                if kod:
+                    kodlar.append(kod)
+                elif kodlar:
+                    sonuc["takim"].append(kodlar)
+                    kodlar = []
     formullu.close()
     degerli.close()
     return sonuc
@@ -120,7 +130,7 @@ def ice_aktar(db, dosya, fiyat_al=False):
     except Exception:
         raise Hata("Dosya okunamadı. .xlsx veya .xlsm uzantılı bir Excel dosyası seçin.") from None
 
-    ozet = dict(yeni_urun=0, guncel_urun=0, stok=0, yeni_musteri=0, personel=0, atlanan=0, cakisan=[], fiyat=0)
+    ozet = dict(yeni_urun=0, guncel_urun=0, stok=0, yeni_musteri=0, personel=0, atlanan=0, cakisan=[], fiyat=0, takim=0)
     gorulen = {}
     bulundu = False
     with islem(db):
@@ -156,6 +166,9 @@ def ice_aktar(db, dosya, fiyat_al=False):
         if fiyat_al and (fiyatlar["kodlar"] or fiyatlar["liste"]):
             bulundu = True
             ozet["fiyat"] = _fiyat_yaz(db, fiyatlar)
+        ozet["takim"] = takim.excelden(db, fiyatlar["takim"])
+        if fiyatlar["takim"]:
+            db.execute("INSERT OR IGNORE INTO ayar VALUES ('takim_oto', '1')")
         for anahtar, deger in fiyatlar.get("metin", {}).items():
             if deger:  # programda yazılmış olanı ezme
                 db.execute("INSERT OR IGNORE INTO ayar VALUES (?,?)", (anahtar, deger))
@@ -193,7 +206,7 @@ def otomatik(db):
     var = lambda sorgu: db.execute(sorgu).fetchone() is not None
     if var("SELECT 1 FROM ayar WHERE anahtar = 'excel_oto'") or (
             var("SELECT 1 FROM urun") and var("SELECT 1 FROM fiyat_kod")):
-        return None
+        return _otomatik_takim(db)
     yol = bul()
     if not yol:
         return None
@@ -208,9 +221,29 @@ def otomatik(db):
     with islem(db):
         db.execute("INSERT OR REPLACE INTO ayar VALUES ('excel_oto', ?)", (
             f"{simdi()}|{yol.name} dosyasından {o['yeni_urun'] + o['guncel_urun']} stok kartı, "
-            f"{db.execute('SELECT COUNT(*) FROM musteri').fetchone()[0]} müşteri kartı ve {o['fiyat']} fiyat alındı."
+            f"{db.execute('SELECT COUNT(*) FROM musteri').fetchone()[0]} müşteri kartı, {o['fiyat']} fiyat ve {o['takim']} takım alındı."
             + (f" Aynı kodu taşıdığı için alınmayan ürün: {', '.join(o['cakisan'][:10])}." if o["cakisan"] else ""),))
     return o
+
+
+def _otomatik_takim(db):
+    """Takımlar bölümü gelmeden önce aktarım yapmış kurulumlarda yalnızca takımları alır (bir kez)."""
+    if db.execute("SELECT 1 FROM ayar WHERE anahtar = 'takim_oto' UNION SELECT 1 FROM takim").fetchone():
+        return None
+    yol = bul()
+    if not yol:
+        return None
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            listeler = _fiyat_oku(BytesIO(yol.read_bytes()))["takim"]
+    except Exception as e:
+        logging.getLogger("istakip").warning("Takımlar okunamadı (%s): %s", yol.name, e)
+        return None
+    with islem(db):
+        n = takim.excelden(db, listeler)
+        db.execute("INSERT OR IGNORE INTO ayar VALUES ('takim_oto', '1')")
+    return dict(takim=n) if n else None
 
 
 def _urun(db, r, kod, ad, ozet):

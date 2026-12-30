@@ -92,7 +92,7 @@ def test_tum_sayfalar_acilir(c):
     i = c.is_ac(u, acil="1", termin="2020-01-01", notlar="<script>x</script>", telefon="0332 000")
     for yol in ["/", "/ekran", "/isler", "/isler?g=pano", "/isler?s=geciken", "/isler?s=teslim&q=ş", "/isler/yeni",
                 f"/isler/{i}", f"/isler/{i}/duzenle", f"/isler/{i}/yazdir", "/stok", "/stok?s=azalan&p=9",
-                "/teklif", "/musteriler", "/musteriler?q=a&p=2", "/musteriler/yeni", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
+                "/teklif", "/musteriler", "/musteriler?q=a&p=2", "/musteriler/yeni", "/takimlar", "/takimlar/yeni", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
                 f"/api/kesim?olcu=1500x2&urun={u}", "/stok/yeni", f"/stok/{u}", f"/stok/{u}/duzenle", "/ayarlar", "/stok/excel", "/ayarlar/yedek",
                 "/saglik", "/manifest.webmanifest", "/api/urunler?q=pro", "/api/musteriler?q=deneme as"]:
         r = c.get(yol)
@@ -379,6 +379,10 @@ def test_excel_kendiliginden_bulunur(c, tmp_path, monkeypatch):
         if "NewProduct" in sayfalar:
             for satir in (["Stok Kodu", "Ürün Açıklaması", "Birim/Adet", "Birim"], [kod, "Profil", 6, "m"]):
                 k["NewProduct"].append(satir)
+            k["NewProduct"].append(["P2", "Parça", 1, "kg"])
+            for i, kod2 in enumerate((kod, "p2", "YOKTUR")):
+                k["NewOrder"].cell(6 + i, 22, kod2)
+            k["NewOrder"].cell(6, 23, "Tevkifat"); k["NewOrder"].cell(7, 23, 0)
             for satir in (["Firma Adı-Ünvanı", "Adres"], ["Örnek Ltd", "Konya"]):
                 k["NewCustomer"].append(satir)
         k.save(yol)
@@ -391,10 +395,37 @@ def test_excel_kendiliginden_bulunur(c, tmp_path, monkeypatch):
     (tmp_path / "Documents").mkdir()
     (tmp_path / "Documents" / "~$YENI.xlsm").write_text("kilit")
     (tmp_path / "Documents" / "bozuk.xlsm").write_text("bozuk")
-    assert excel.otomatik(d)["yeni_urun"] == 1
-    assert [u[0] for u in d.execute("SELECT kod FROM urun")] == ["YENI"]
+    o = excel.otomatik(d)
+    assert (o["yeni_urun"], o["takim"]) == (2, 1)
+    assert [u[0] for u in d.execute("SELECT kod FROM urun ORDER BY id")] == ["YENI", "P2"]
+    assert [tuple(t) for t in d.execute("SELECT ad, adet FROM takim t JOIN takim_kalem ON takim_id = t.id")] == \
+        [("YENI Profil", 1), ("YENI Profil", 1)]
+    # takımlardan önceki sürümle aktarım yapmış kurulum: yalnızca takımlar gelir
+    d.execute("DELETE FROM takim")
+    assert excel.otomatik(d) is None  # kullanıcı sildiyse geri gelmez
+    d.execute("DELETE FROM ayar WHERE anahtar = 'takim_oto'")
+    assert excel.otomatik(d) == dict(takim=1)
+    d.execute("DELETE FROM takim")
     d.execute("DELETE FROM urun")
     assert excel.otomatik(d) is None  # bir kez yapılır, silinen kartlar geri gelmez
     d.close()
     s = c.get("/").get_data(as_text=True)
-    assert "YENI.xlsm dosyasından 1 stok kartı, 1 müşteri kartı" in s
+    assert "YENI.xlsm dosyasından 2 stok kartı, 1 müşteri kartı" in s
+
+
+def test_takim(c):
+    _fiyat_kur(c)
+    a, b = c.urun("A1"), c.urun("B1")
+    satir = dict(urun_id=[a, ""], kod_giris=["A1", "b1"], kalem_ad=["x", ""], adet=["2", "1,5"])
+    assert "2 parça" in c.post("/takimlar/yeni", ad="Kepçe", **satir).get_data(as_text=True)
+    assert [(k["kod"], k["adet"]) for k in c.get("/api/takim/1").json] == [("A1", 2), ("B1", 1.5)]
+    assert "zaten var" in c.post("/takimlar/yeni", ad="KEPÇE", **satir).get_data(as_text=True)
+    for ek, hata in [(dict(adet=["0", "1"]), "sıfırdan büyük"), (dict(kod_giris=["A1", "YOK"]), "stokta bulunamadı")]:
+        assert hata in c.post("/takimlar/1", ad="Kepçe", **{**satir, **ek}).get_data(as_text=True)
+    assert len(c.get("/api/takim/1").json) == 2
+    c.post(f"/stok/{b}/sil")
+    assert len(c.get("/api/takim/1").json) == 1
+    for yol in ("/teklif/yeni", "/isler/yeni"):
+        assert "Kepçe</option>" in c.get(yol).get_data(as_text=True)
+    c.post("/takimlar/1/sil")
+    assert c.get("/takimlar/1").status_code == 404

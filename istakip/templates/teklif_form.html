@@ -1,4 +1,4 @@
-{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani %}
+{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani, kalem_ekle %}
 {% block baslik %}{{ baslik }}{% endblock %}
 {% macro kalem(k) %}
 <div class="kalem teklif-kalem" data-fiyatlar="{{ (k.fiyatlar if k else [])|tojson|forceescape }}">
@@ -35,7 +35,7 @@
   </section>
   <div class="baslik-satir"><h2>Ürünler</h2><p class="ipucu klavye">Stok kodunu yazıp Enter, adedi yazıp Enter: alt satıra geçer</p>{% if t.kalemler %}<button type="button" class="dugme sade kucuk" id="fiyat-yenile">Güncel fiyatları getir</button>{% endif %}</div>
   <section class="kart kalemler"><div id="kalemler">{% for k in t.kalemler or [none] %}{{ kalem(k) }}{% endfor %}</div>
-    <button type="button" class="dugme sade" id="kalem-ekle">{{ ikon('arti') }}Satır ekle</button><template id="kalem-sablon">{{ kalem(none) }}</template></section>
+    {{ kalem_ekle(takimlar) }}<template id="kalem-sablon">{{ kalem(none) }}</template></section>
   <div class="iki teklif-alt"><section><h2>Not</h2><div class="kart form"><textarea name="notlar" rows="5" aria-label="Not">{{ t.notlar }}</textarea></div></section>
     <section><h2>Tutar</h2><dl class="kart bilgi" id="tutar"><div><dt>Toplam</dt><dd data-t="ara">0,00</dd></div>
       <div><dt><label for="iskonto">İskonto (TL)</label></dt><dd><input id="iskonto" name="iskonto" value="{{ t.iskonto }}" inputmode="decimal"></dd></div>

@@ -106,6 +106,12 @@ INSERT INTO asama (ad, sira) SELECT ad, sira FROM (SELECT 'Testere Kesim' ad, 1 
   SELECT 'Lazer Kesim', 2 UNION ALL SELECT 'Boru Lazer', 3 UNION ALL SELECT 'Büküm', 4)
   WHERE (SELECT evet FROM _varsayilan);
 DROP TABLE _varsayilan;
+""", """
+CREATE TABLE takim (id INTEGER PRIMARY KEY, ad TEXT NOT NULL, arama TEXT NOT NULL UNIQUE);
+CREATE TABLE takim_kalem (
+  id INTEGER PRIMARY KEY, takim_id INTEGER NOT NULL REFERENCES takim(id) ON DELETE CASCADE,
+  urun_id INTEGER NOT NULL REFERENCES urun(id), adet REAL NOT NULL DEFAULT 1);
+CREATE INDEX ix_takim_kalem ON takim_kalem(takim_id);
 """]
 
 

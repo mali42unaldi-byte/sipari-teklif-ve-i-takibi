@@ -1,0 +1,22 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon, kalem_ekle %}
+{% block baslik %}{{ baslik }}{% endblock %}
+{% macro kalem(k) %}
+<div class="kalem takim-kalem">
+  <label class="oner kod"><input name="kod_giris" value="{{ k.kod if k }}" aria-label="Stok kodu" placeholder="Kod" autocomplete="off" spellcheck="false" data-oner="urunler"></label>
+  <label class="oner ad"><input name="kalem_ad" value="{{ k.ad if k }}" aria-label="Ürün" placeholder="Ürün adı" autocomplete="off" data-oner="urunler"><input type="hidden" name="urun_id" value="{{ k.urun_id if k }}"><input type="hidden" name="birim_miktar"><input type="hidden" name="birim"></label>
+  <input name="adet" value="{{ k.adet if k }}" inputmode="decimal" aria-label="Adet" placeholder="Adet">
+  <button type="button" class="simge" data-kalem-sil aria-label="Satırı sil">{{ ikon('sil') }}</button><small class="stok-bilgi"></small>
+</div>
+{% endmacro %}
+{% block icerik %}
+<a class="geri" href="{{ url_for('takim_listesi') }}">{{ ikon('geri') }}Takımlar</a>
+<header class="tepe"><h1>{{ baslik }}</h1></header>
+<form method="post" class="form" data-koru><input type="hidden" name="_csrf" value="{{ csrf }}">
+  <section class="kart alanlar"><label class="genis">Takım adı<input name="ad" value="{{ ad }}" required {% if not tid %}autofocus{% endif %}></label></section>
+  <div class="baslik-satir"><h2>Bir takımdaki parçalar</h2></div>
+  <section class="kart kalemler"><div id="kalemler">{% for k in kalemler or [none] %}{{ kalem(k) }}{% endfor %}</div>
+    {{ kalem_ekle([]) }}<template id="kalem-sablon">{{ kalem(none) }}</template></section>
+  <div class="form-alt"><button class="dugme buyuk">Takımı kaydet</button></div>
+</form>
+{% if tid %}<form method="post" action="{{ url_for('takim_sil', tid=tid) }}" class="durum-dugme"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="dugme tehlike" data-onay="Bu takım silinsin mi? Ürünler ve teklifler etkilenmez.">Takımı sil</button></form>{% endif %}
+{% endblock %}

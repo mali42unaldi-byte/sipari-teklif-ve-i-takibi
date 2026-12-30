@@ -200,3 +200,9 @@ section.kart.liste,section.kart.kaydir,section.kart.eksik-kart{padding-left:0;pa
 @media(min-width:1001px){.teklif-kalem>.simge{margin-top:20px}.teklif-kalem:not(:first-child)>label>span,.teklif-kalem:not(:first-child)>output>span{display:none}.teklif-kalem:not(:first-child)>.simge{margin-top:3px}}
 @media(max-width:1000px){.klavye{display:none}.teklif-kalem{grid-template-columns:minmax(0,.9fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.3fr) 36px}.teklif-kalem .kod{grid-column:1/5}.teklif-kalem>.simge{grid-column:5;grid-row:1;margin-top:20px}.teklif-kalem .ad{grid-column:1/-1}.teklif-kalem>label:nth-of-type(6){grid-column:4/6}.teklif-kalem>label:not(.oner) input{padding:9px 7px}.teklif-kalem output{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}.teklif-kalem output b{line-height:28px}.teklif-kalem .stok-bilgi,.teklif-kalem details{grid-column:1/-1}}
 .kutular+.serit{margin-top:16px}.kalem [name=birim]::-webkit-calendar-picker-indicator{display:none!important}.kod input::placeholder{font-weight:400}
+
+/* 1.3: takımlar */
+.ekle-satir{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}#takim-ekle{flex:0 1 480px;min-width:0}#takim-ekle [data-takim-adet]{flex:0 0 56px;text-align:center}#takim-ekle .dugme{white-space:nowrap}
+.takim-kalem{grid-template-columns:150px minmax(0,1fr) 80px 36px}.takim-kalem label input{margin:0}.takim-kalem .kod input{font-weight:600}.takim-kalem .stok-bilgi{grid-column:1/-1}.takim-kalem .stok-bilgi:empty{display:none}
+@media(max-width:760px){#takim-ekle{flex:1 1 100%}.takim-kalem{grid-template-columns:minmax(0,1fr) 76px 36px}.takim-kalem .ad{grid-column:1/-1;grid-row:2}}
+.form-alt:has(.dugme+.dugme){display:flex;flex-wrap:wrap}.form-alt:has(.dugme+.dugme) .dugme{flex:1 1 220px}

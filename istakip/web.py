@@ -14,7 +14,7 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, r
                    session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import __version__, ayar, excel, fiyat, guncelleme, isler, kesim, teklif
+from . import __version__, ayar, excel, fiyat, guncelleme, isler, kesim, takim, teklif
 from .db import Hata, baglan, bicim, hazirla, islem, kod_duzelt, sade, sayi, yedekle
 
 app = Flask(__name__)
@@ -267,7 +267,8 @@ def is_listesi():
 
 def _form_verisi():
     return dict(asamalar=[a[0] for a in db().execute("SELECT ad FROM asama ORDER BY sira")],
-                personel=[p[0] for p in db().execute("SELECT ad FROM personel ORDER BY ad")])
+                personel=[p[0] for p in db().execute("SELECT ad FROM personel ORDER BY ad")],
+                takimlar=takim.liste(db()))
 
 
 def _formdan(f):
@@ -452,14 +453,64 @@ def _ara(tablo, alanlar, sinir=12):
 
 @app.get("/api/urunler")
 def api_urunler():
-    f, aranan = fiyat.Fiyatlar(db()), kod_duzelt(request.args.get("q", ""))
-    return jsonify([{**r, "tam": r["kod"] == aranan, "fiyatlar": f.hepsi(r.pop("endeks")), "boy_mm": kesim.boy_mm(r)} for r in _ara(
-        "stok", "id, kod, ad, kullanilabilir, birim, birim_miktar, boy, endeks")])
+    aranan = kod_duzelt(request.args.get("q", ""))
+    return jsonify([{**r, "tam": r["kod"] == aranan} for r in _fiyatli(_ara(
+        "stok", "id, kod, ad, kullanilabilir, birim, birim_miktar, boy, endeks"))])
+
+
+def _fiyatli(urunler):
+    f = fiyat.Fiyatlar(db())
+    return [{**r, "fiyatlar": f.hepsi(r.pop("endeks")), "boy_mm": kesim.boy_mm(r)} for r in urunler]
 
 
 @app.get("/api/musteriler")
 def api_musteriler():
     return jsonify(_ara("musteri", "ad, yetkili, telefon, adres"))
+
+
+# ---------- takımlar ----------
+@app.get("/takimlar")
+def takim_listesi():
+    f = fiyat.Fiyatlar(db())
+    pesin = {}
+    for t in takim.liste(db()):
+        kl = takim.kalemler(db(), t["id"])
+        tutar = [f.birim(k["endeks"], 0) for k in kl]
+        if kl and None not in tutar:
+            pesin[t["id"]] = sum(b * fiyat.d(k["adet"]) * fiyat.d(k["birim_miktar"]) for b, k in zip(tutar, kl))
+    return render_template("takimlar.html", takimlar=takim.liste(db()), pesin=pesin)
+
+
+@app.route("/takimlar/yeni", methods=["GET", "POST"])
+@app.route("/takimlar/<int:tid>", methods=["GET", "POST"])
+def takim_form(tid=None):
+    t = (db().execute("SELECT * FROM takim WHERE id = ?", (tid,)).fetchone() or abort(404)) if tid else None
+    ad, kl = t["ad"] if t else "", [_yazilir({**k, "urun_id": k["id"]}) for k in takim.kalemler(db(), tid or 0)]
+    if request.method == "POST":
+        try:
+            takim.kaydet(db(), request.form, tid)
+            flash("Takım kaydedildi.", "tamam")
+            return redirect(url_for("takim_listesi"))
+        except Hata as e:
+            flash(str(e), "hata")
+            al = request.form.getlist
+            ad = request.form.get("ad", "")
+            kl = [dict(urun_id=u, kod=k, ad=a, adet=n)
+                  for u, k, a, n in zip(al("urun_id"), al("kod_giris"), al("kalem_ad"), al("adet"))]
+    return render_template("takim_form.html", ad=ad, kalemler=kl, tid=tid, baslik=t["ad"] if t else "Yeni takım")
+
+
+@app.post("/takimlar/<int:tid>/sil")
+def takim_sil(tid):
+    with islem(db()) as d:
+        d.execute("DELETE FROM takim WHERE id = ?", (tid,))
+    flash("Takım silindi.", "tamam")
+    return redirect(url_for("takim_listesi"))
+
+
+@app.get("/api/takim/<int:tid>")
+def api_takim(tid):
+    return jsonify(_fiyatli(takim.kalemler(db(), tid)))
 
 
 # ---------- müşteriler ----------
@@ -549,7 +600,7 @@ def ayar_excel():
         raise Hata("Önce bir Excel dosyası seçin.")
     o = excel.ice_aktar(db(), dosya.stream, bool(request.form.get("fiyat")))
     flash(f"Aktarıldı: {o['yeni_urun']} yeni ürün, {o['guncel_urun']} güncellenen ürün, "
-          f"{o['stok']} stok sayımı, {o['yeni_musteri']} yeni müşteri, {o['personel']} personel, {o['fiyat']} fiyat"
+          f"{o['stok']} stok sayımı, {o['yeni_musteri']} yeni müşteri, {o['personel']} personel, {o['fiyat']} fiyat, {o['takim']} takım"
           + (f". {o['atlanan']} satır eksik veya hatalı olduğu için atlandı" if o["atlanan"] else "") + ".",
           "tamam")
     if o["cakisan"]:
@@ -647,7 +698,7 @@ def _teklif_form(t, baslik, tid=None):
         k["fiyatlar"] = f.hepsi(u["endeks"]) if u else []
         k["kod"] = u["kod"] if u else k.get("kod_giris", "")
     return render_template("teklif_form.html", t=t, baslik=baslik, tid=tid, odeme=fiyat.ODEME, kur=float(f.kur),
-                           personel=_form_verisi()["personel"])
+                           personel=_form_verisi()["personel"], takimlar=takim.liste(db()))
 
 
 def _teklif_formdan(f):

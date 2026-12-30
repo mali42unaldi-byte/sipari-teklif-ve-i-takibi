@@ -1,0 +1,6 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}Takımlar{% endblock %}{% block canli %}data-canli{% endblock %}
+{% block icerik %}
+<header class="tepe"><div><h1>Takımlar</h1><p class="alt">Birlikte satılan parçalar. Teklif ve iş emrinde “Takım ekle” ile hepsi birden gelir.</p></div><a class="dugme" href="{{ url_for('takim_form') }}">{{ ikon('arti') }}Takım</a></header>
+<ul class="kart liste">{% for t in takimlar %}<li class="satir"><a class="ana" href="{{ url_for('takim_form', tid=t.id) }}"><b>{{ t.ad }}</b><span class="alt">{{ t.parca }} parça</span></a>{% if t.id in pesin %}<span class="miktar"><b>{{ pesin[t.id]|para }}</b><small>TL peşin</small></span>{% endif %}</li>{% else %}<li class="bos">Henüz takım yok.</li>{% endfor %}</ul>
+{% endblock %}

@@ -6,6 +6,7 @@ Sac, profil, boru satışı ve kesim-büküm işleri için teklif, stok ve iş e
 - **Fiyatlar:** dolar kuru, vade ve iskonto oranları, sac/lama/köşebent endeksleri, profil ve boru listesi
 - **Kesim ölçüleri:** `1500x2, 850x4` yazılır; kaç boy gerektiği hesaplanır
 - **Eksikler:** siparişi alınmış ama stokta olmayan ürünler ve tedarikçiden beklenenler
+- **Takımlar:** birlikte satılan parçalar tek seçimle teklife veya iş emrine eklenir
 - **Müşteri kartları:** adres, yetkili, telefon; müşterinin bütün teklifleri ve iş emirleri
 - **Stok:** giriş, çıkış, sayım, raf ve hareket geçmişi
 - **Azalan stok uyarısı:** kritik seviyeye inen ürünler ekranda ve bildirim olarak çıkar
@@ -23,7 +24,7 @@ Sac, profil, boru satışı ve kesim-büküm işleri için teklif, stok ve iş e
 
 Python'u ayrıca kurmanız gerekmez, kurulum kendisi indirir. İnternet bağlantısı gerekir. Program `%LOCALAPPDATA%\IsTakip` klasörüne kurulur; masaüstünde **Is Takip** kısayolu oluşur.
 
-Teklif Excel'iniz (`.xlsm`) masaüstünde, İndirilenler'de veya Belgeler'de ise program ilk açılışta onu kendisi bulur; stok kartlarını, müşteri kartlarını ve fiyatları açar. Birden fazla varsa en son değiştirileni kullanır ve bunu yalnızca bir kez yapar. Bulamazsa **Özet** sayfasından dosyayı seçin. Excel'de stok miktarı bulunmadığı için ardından stok listesini indirip *Mevcut Stok* ve *Kritik Seviye* sütunlarını doldurun ve aynı yerden geri yükleyin.
+Teklif Excel'iniz (`.xlsm`) masaüstünde, İndirilenler'de veya Belgeler'de ise program ilk açılışta onu kendisi bulur; stok kartlarını, müşteri kartlarını, fiyatları ve hazır takımları açar. Birden fazla varsa en son değiştirileni kullanır ve bunu yalnızca bir kez yapar. Bulamazsa **Özet** sayfasından dosyayı seçin. Excel'de stok miktarı bulunmadığı için ardından stok listesini indirip *Mevcut Stok* ve *Kritik Seviye* sütunlarını doldurun ve aynı yerden geri yükleyin.
 
 ## Kurulum klasöründeki dosyalar
 
