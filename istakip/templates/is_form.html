@@ -1,0 +1,43 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}{{ baslik }}{% endblock %}
+{% macro kalem(k) %}
+<div class="kalem">
+  <div class="oner"><input name="kalem_ad" value="{{ k.ad if k }}" placeholder="Stok kodu veya ürün adı yazın" aria-label="Ürün" autocomplete="off" data-oner="urunler">
+    <input type="hidden" name="urun_id" value="{{ k.urun_id or '' if k }}"><small class="stok-bilgi"></small></div>
+  <input name="adet" value="{{ k.adet if k }}" inputmode="decimal" placeholder="Adet" aria-label="Adet">
+  <input name="aciklama" value="{{ k.aciklama if k }}" placeholder="Not (ölçü, kesim…)" aria-label="Satır notu">
+  <button type="button" class="simge" data-kalem-sil aria-label="Satırı sil">{{ ikon('sil') }}</button>
+</div>
+{% endmacro %}
+{% block icerik %}
+<a class="geri" href="{{ url_for('is_detay', is_id=is_id) if is_id else url_for('is_listesi') }}">{{ ikon('geri') }}Geri</a>
+<header class="tepe"><h1>{{ baslik }}</h1></header>
+<form method="post" class="form" data-koru>
+  <input type="hidden" name="_csrf" value="{{ csrf }}">
+  <section class="kart alanlar">
+    <label class="genis oner">Müşteri<input name="musteri" value="{{ i.musteri if i }}" required autocomplete="off" data-oner="musteriler" {% if not i %}autofocus{% endif %}></label>
+    <label>İlgili kişi<input name="yetkili" value="{{ i.yetkili if i }}"></label>
+    <label>Telefon<input name="telefon" type="tel" value="{{ i.telefon if i }}"></label>
+    <label>Sorumlu<input name="sorumlu" list="personel" value="{{ i.sorumlu if i }}"></label>
+    <label>Termin<input name="termin" type="date" value="{{ i.termin if i }}"></label>
+    <datalist id="personel">{% for p in personel %}<option value="{{ p }}">{% endfor %}</datalist>
+    <label class="genis anahtar"><span>Acil iş</span><input type="checkbox" name="acil" value="1" {% if i and i.acil %}checked{% endif %}></label>
+  </section>
+  <h2>Ürünler</h2>
+  <section class="kart kalemler">
+    <div id="kalemler">{% for k in (i.kalemler if i and i.kalemler else [none]) %}{{ kalem(k) }}{% endfor %}</div>
+    <button type="button" class="dugme sade" id="kalem-ekle">{{ ikon('arti') }}Satır ekle</button>
+    <template id="kalem-sablon">{{ kalem(none) }}</template>
+  </section>
+  {% if konum == 0 %}
+  <h2>Aşamalar</h2>
+  <section class="kart"><p class="ipucu">Bu işin geçeceği aşamaları seçin. Bekliyor, Hazır ve Teslim kendiliğinden eklenir.</p>
+    {% set secili = i.asamalar|map(attribute='ad')|list if i else asamalar %}
+    <div class="cipler">{% for a in asamalar + (secili|reject('in', asamalar)|list) %}
+      <label class="cip"><input type="checkbox" name="asama" value="{{ a }}" {% if a in secili %}checked{% endif %}><span>{{ a }}</span></label>{% endfor %}</div></section>
+  {% endif %}
+  <h2>Not</h2>
+  <section class="kart"><textarea name="notlar" rows="3" aria-label="Not" placeholder="Atölye için açıklama">{{ i.notlar if i }}</textarea></section>
+  <div class="form-alt"><button class="dugme buyuk">Kaydet</button></div>
+</form>
+{% endblock %}

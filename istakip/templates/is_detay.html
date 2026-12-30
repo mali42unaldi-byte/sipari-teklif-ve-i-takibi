@@ -1,0 +1,46 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon, durum_etiketi, ilerlet %}
+{% block baslik %}{{ i.no }}{% endblock %}{% block canli %}data-canli{% endblock %}
+{% block icerik %}
+<a class="geri" href="{{ url_for('is_listesi') }}">{{ ikon('geri') }}İş emirleri</a>
+<header class="tepe"><div><h1>{{ i.musteri }}</h1>
+  <p class="alt">{{ i.no }} · {{ i.olusturma|tarih }} {{ durum_etiketi(i) }}{% if i.acil %} <span class="etiket acil">Acil</span>{% endif %}</p></div>
+  <div class="dugmeler"><a class="dugme sade" href="{{ url_for('is_yazdir', is_id=i.id) }}" target="_blank" rel="noopener">{{ ikon('yazici') }}Yazdır</a>
+  {% if i.acik %}<a class="dugme sade" href="{{ url_for('is_duzenle', is_id=i.id) }}">Düzenle</a>{% endif %}</div></header>
+{% if i.durum == 'hazir' %}<p class="serit yesil">{{ ikon('tamam') }}Hazır, teslim edilebilir. {{ i.hazir_tarih|tarih }}</p>{% endif %}
+{% if i.gecikti %}<p class="serit kirmizi">{{ ikon('uyari') }}Termin geçti: {{ i.termin|tarih }}</p>{% endif %}
+<div class="iki">
+  <div>
+    <section><h2>Aşamalar</h2>
+      <form method="post" action="{{ url_for('is_asama', is_id=i.id) }}" class="kart">
+        <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="konum" value="{{ i.konum }}"><input type="hidden" name="geri" value="{{ request.path }}">
+        {% set n = i.asamalar|length %}
+        {% set adimlar = [{'ad': 'Bekliyor', 'zaman': i.olusturma}] + i.asamalar + [{'ad': 'Hazır', 'zaman': i.hazir_tarih}, {'ad': 'Teslim edildi', 'zaman': i.teslim_tarih}] %}
+        <ol class="adimlar">{% for a in adimlar %}{% set k = loop.index0 %}
+          <li class="{{ 'bitti' if k < i.konum or (k == i.konum and k > n) else 'simdi' if k == i.konum }}">
+            <button name="hedef" value="{{ k }}" {% if i.durum == 'iptal' or k == i.konum %}disabled{% endif %}
+              {% if k < i.konum %}data-onay="{{ a.ad }} aşamasına geri alınsın mı?"{% elif k > i.konum + 1 %}data-onay="Aradaki aşamalar atlanıp {{ a.ad }} yapılsın mı?"{% endif %}>
+              <span class="nokta">{% if k < i.konum or (k == i.konum and k > n) %}{{ ikon('tamam') }}{% endif %}</span><b>{{ a.ad }}</b>
+              <small>{% if a.bitti %}{{ a.bitti|tarih }}{% elif a.basladi %}{{ a.basladi|tarih }} başladı{% elif a.zaman %}{{ a.zaman|tarih }}{% endif %}</small></button></li>{% endfor %}
+        </ol>
+      </form>
+      {{ ilerlet(i, csrf, 'buyuk') }}
+    </section>
+  </div>
+  <div>
+    <section><h2>Ürünler</h2>
+      <ul class="kart liste">{% for k in i.kalemler %}<li class="satir">
+        <span class="ana"><span class="ust">{% if k.urun_id and k.mevcut is not none %}<a href="{{ url_for('urun_detay', urun_id=k.urun_id) }}"><b>{{ k.ad }}</b></a>{% else %}<b>{{ k.ad }}</b>{% endif %}</span>
+          <span class="alt">{{ k.kod }}{% if k.raf %} · Raf {{ k.raf }}{% endif %}{% if k.aciklama %}{{ ' · ' if k.kod }}{{ k.aciklama }}{% endif %}</span>
+          {% if i.acik and k.mevcut is not none and k.kullanilabilir < 0 %}<span class="alt kirmizi">Stokta {{ k.mevcut|sayi }} adet var, açık işlere {{ (-k.kullanilabilir)|sayi }} adet yetmiyor</span>{% endif %}</span>
+        <span class="miktar"><b>{{ k.adet|sayi }}</b><small>{% if k.birim != 'ad' %}{{ (k.adet * k.birim_miktar)|sayi }} {{ k.birim }}{% else %}adet{% endif %}</small></span></li>{% endfor %}</ul></section>
+    <section><h2>Bilgiler</h2><dl class="kart bilgi">
+      {% for ad, d in [('Termin', i.termin|tarih), ('Sorumlu', i.sorumlu), ('İlgili kişi', i.yetkili)] if d %}<div><dt>{{ ad }}</dt><dd>{{ d }}</dd></div>{% endfor %}
+      {% if i.telefon %}<div><dt>Telefon</dt><dd><a href="tel:{{ i.telefon|replace(' ', '') }}">{{ i.telefon }}</a></dd></div>{% endif %}
+      {% if i.notlar %}<div class="not"><dt>Not</dt><dd>{{ i.notlar }}</dd></div>{% endif %}
+      <div><dt>Stok</dt><dd>{{ 'Düşüldü' if i.stok_dusuldu else 'Ayrıldı, iş hazır olunca düşülecek' if i.acik else 'Serbest' }}</dd></div></dl></section>
+    <section><h2>Geçmiş</h2><ul class="kart gecmis">{% for g in gecmis %}<li><span>{{ g.metin }}</span><time>{{ g.zaman|tarih }}</time></li>{% endfor %}</ul></section>
+    {% if i.durum == 'iptal' %}<form method="post" action="{{ url_for('is_ac', is_id=i.id) }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="dugme sade">Yeniden aç</button></form>
+    {% elif i.durum != 'teslim' %}<form method="post" action="{{ url_for('is_iptal', is_id=i.id) }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="dugme tehlike" data-onay="{{ i.no }} iptal edilsin mi?">İş emrini iptal et</button></form>{% endif %}
+  </div>
+</div>
+{% endblock %}

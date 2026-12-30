@@ -1,0 +1,29 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}{{ u.kod }}{% endblock %}{% block canli %}data-canli{% endblock %}
+{% block icerik %}
+<a class="geri" href="{{ url_for('stok_listesi') }}">{{ ikon('geri') }}Stok</a>
+<header class="tepe"><div><h1>{{ u.ad }}</h1><p class="alt">{{ u.kod }}{% if u.raf %} · Raf {{ u.raf }}{% endif %} · 1 adet = {{ u.birim_miktar|sayi }} {{ u.birim }}</p></div>
+  <a class="dugme sade" href="{{ url_for('urun_form', urun_id=u.id) }}">Düzenle</a></header>
+{% if u.azalan %}<p class="serit {{ 'kirmizi' if u.kullanilabilir < 0 else 'turuncu' }}">{{ ikon('uyari') }}{{ 'Açık iş emirlerine stok yetmiyor' if u.kullanilabilir < 0 else 'Stok kritik seviyede' }}</p>{% endif %}
+<section class="kutular">
+  <div class="kutu"><span>Depoda</span><b>{{ u.mevcut|sayi }}</b></div>
+  <div class="kutu"><span>İşlere ayrılan</span><b>{{ u.ayrilan|sayi }}</b></div>
+  <div class="kutu"><span>Kullanılabilir</span><b class="{{ 'kirmizi' if u.kullanilabilir < 0 else 'turuncu' if u.azalan }}">{{ u.kullanilabilir|sayi }}</b></div>
+  <div class="kutu"><span>Kritik seviye</span><b>{{ u.kritik|sayi if u.kritik else '-' }}</b></div>
+</section>
+<div class="iki">
+  <div><section><h2>Stok hareketi</h2>
+    <form method="post" action="{{ url_for('urun_hareket', urun_id=u.id) }}" class="kart form">
+      <input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="geri" value="{{ request.path }}">
+      <div class="secim radyo">{% for t, ad in [('giris', 'Giriş'), ('cikis', 'Çıkış'), ('sayim', 'Sayım')] %}<label><input type="radio" name="tur" value="{{ t }}" {% if loop.first %}checked{% endif %}><span>{{ ad }}</span></label>{% endfor %}</div>
+      <label>Adet<input name="miktar" inputmode="decimal" required autocomplete="off"></label>
+      <label>Açıklama<input name="aciklama" placeholder="İsteğe bağlı" maxlength="200"></label>
+      <p class="ipucu">Sayım, depodaki miktarı yazdığınız sayıya eşitler.</p>
+      <button class="dugme buyuk">Kaydet</button></form></section>
+    {% if acik %}<section><h2>Ayrıldığı işler</h2><ul class="kart liste">{% for i in acik %}<li class="satir"><a class="ana" href="{{ url_for('is_detay', is_id=i.id) }}"><b>{{ i.musteri }}</b><span class="alt">{{ i.no }}</span></a><span class="miktar"><b>{{ i.adet|sayi }}</b></span></li>{% endfor %}</ul></section>{% endif %}
+  </div>
+  <section><h2>Hareketler</h2><ul class="kart liste">{% for h in hareketler %}<li class="satir">
+    <span class="ana"><b>{{ {'giris': 'Giriş', 'cikis': 'Çıkış', 'sayim': 'Sayım', 'isemri': 'İş emri'}[h.tur] }}</b><span class="alt">{{ h.zaman|tarih }}{% if h.aciklama %} · {{ h.aciklama }}{% endif %}</span></span>
+    <span class="miktar"><b class="{{ 'yesil' if h.miktar > 0 }}">{{ '+' if h.miktar > 0 }}{{ h.miktar|sayi }}</b><small>kalan {{ h.sonrasi|sayi }}</small></span></li>{% else %}<li class="bos">Henüz hareket yok.</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}

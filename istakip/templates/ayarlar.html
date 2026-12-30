@@ -1,0 +1,44 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}Ayarlar{% endblock %}
+{% macro gizli() %}<input type="hidden" name="_csrf" value="{{ csrf }}">{% endmacro %}
+{% block icerik %}
+<header class="tepe"><h1>Ayarlar</h1></header>
+<div class="iki">
+<div>
+  <section id="excel"><h2>Excel'den aktar</h2>
+    <form method="post" action="{{ url_for('ayar_excel') }}" enctype="multipart/form-data" class="kart form">{{ gizli() }}
+      <p class="ipucu">Fiyat teklifi dosyanızdan ürünleri, müşterileri ve çalışanları alır. Tekrar aktarmak güvenlidir, kayıtlar çoğalmaz.</p>
+      <input type="file" name="dosya" accept=".xlsx,.xlsm" required aria-label="Excel dosyası">
+      <p class="ipucu">Toplu stok girişi için <a href="{{ url_for('stok_excel') }}">stok listesini indirin</a>, “Mevcut Stok” ve “Kritik Seviye” sütunlarını doldurup buradan geri yükleyin. Mevcut Stok sütunu sayım olarak işlenir; boş hücreler değişmez.</p>
+      <button class="dugme">Aktar</button><p class="ipucu">Kayıtlı müşteri: {{ musteri_sayisi }}</p></form></section>
+  <section><h2>Genel</h2>
+    <form method="post" action="{{ url_for('ayar_genel') }}" class="kart form">{{ gizli() }}
+      <label>Firma adı<input name="firma" value="{{ firma_ad }}" placeholder="İş Takip" maxlength="60"></label>
+      <label>Üretim aşamaları (her satıra bir tane, sırasıyla)<textarea name="asamalar" rows="6">{{ asama_metin }}</textarea></label>
+      <p class="ipucu">Bekliyor, Hazır ve Teslim edildi her işte vardır. Değişiklik yeni iş emirlerinde geçerli olur.</p>
+      <label>Çalışanlar (her satıra bir kişi)<textarea name="personel" rows="6">{{ personel_metin }}</textarea></label>
+      <button class="dugme">Kaydet</button></form></section>
+</div>
+<div>
+  <section><h2>Güncelleme</h2><div class="kart form">
+    <p><b>Sürüm {{ surum }}</b>{% if g.yeni and g.yeni != surum %} <span class="etiket hazir">{{ g.yeni }} hazır</span>{% endif %}<br><span class="alt">{% if g.son_kontrol %}Son kontrol: {{ g.son_kontrol|tarih }}{% else %}Henüz kontrol edilmedi{% endif %}</span></p>
+    {% if g.hata %}<p class="kirmizi">{{ g.hata }}</p>{% endif %}
+    <form method="post" action="{{ url_for('ayar_guncelleme') }}" class="dugmeler">{{ gizli() }}
+      {% if g.yeni and g.yeni != surum and kurulu %}<button class="dugme" name="is" value="kur" data-onay="Program {{ g.yeni }} sürümüne güncellenip yeniden başlasın mı?">Şimdi güncelle</button>{% endif %}
+      <button class="dugme sade" name="is" value="kontrol">Denetle</button></form>
+    <form method="post" action="{{ url_for('ayar_guncelleme') }}">{{ gizli() }}<input type="hidden" name="is" value="oto">
+      <label class="anahtar"><span>Otomatik güncelle</span><input type="checkbox" name="oto" value="1" data-gonder {% if c.otomatik_guncelle %}checked{% endif %}></label></form>
+    <p class="ipucu">Açıkken yeni sürüm, program başlarken veya gece 02:00-05:00 arasında kurulur. Kayıtlarınız önce yedeklenir.</p></div></section>
+  <section><h2>Telefondan bağlanma</h2><div class="kart form">
+    {% if adres %}<p>Aynı Wi-Fi'daki telefonun tarayıcısına yazın:</p><p class="adres">{{ adres }}</p><p class="ipucu">Ana ekrana eklerseniz uygulama gibi açılır.</p>
+    {% else %}<p>{{ 'Ağ bağlantısı bulunamadı.' if c.ag_erisimi else 'Kapalı. Program yalnızca bu bilgisayardan açılıyor.' }}</p><p class="ipucu">Açmak veya portu değiştirmek için kurulum klasöründeki AYARLAR.bat dosyasını çalıştırın.</p>{% endif %}
+    <p class="alt">Port: {{ c.port }}</p></div></section>
+  <section id="bildirim-ayar" hidden><h2>Windows bildirimi</h2><div class="kart form"><p>Azalan stok ve hazır olan işler için masaüstü bildirimi alın.</p><button type="button" class="dugme sade" id="bildirim-ac">Bildirimlere izin ver</button></div></section>
+  <section><h2>Şifre</h2><form method="post" action="{{ url_for('ayar_sifre') }}" class="kart form">{{ gizli() }}
+    {% if sifre_var %}<label>Mevcut şifre<input type="password" name="eski" required autocomplete="current-password"></label>{% endif %}
+    <label>Yeni şifre<input type="password" name="yeni" minlength="6" autocomplete="new-password" {% if not sifre_var %}required{% endif %} placeholder="{{ 'Boş bırakırsanız kaldırılır' if sifre_var and not c.ag_erisimi else 'En az 6 karakter' }}"></label>
+    <button class="dugme sade">{{ 'Şifreyi değiştir' if sifre_var else 'Şifre koy' }}</button></form></section>
+  <section><h2>Yedek</h2><div class="kart form"><p>Her gün otomatik yedek alınır; son 30 gün <b>veri\yedek</b> klasöründe durur.</p><a class="dugme sade" href="{{ url_for('ayar_yedek') }}">Şimdi yedek indir</a></div></section>
+  {% if sifre_var %}<form method="post" action="{{ url_for('cikis') }}">{{ gizli() }}<button class="dugme tehlike">Oturumu kapat</button></form>{% endif %}
+</div></div>
+{% endblock %}

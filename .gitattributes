@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Windows dosyaları CRLF olarak saklanır; ZIP indirmelerinde de bozulmaz
+*.bat -text
+*.ps1 -text
+*.png binary
+*.ico binary

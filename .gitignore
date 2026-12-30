@@ -1,0 +1,11 @@
+# Program verileri ve müşteri bilgileri asla depoya girmez
+veri/
+*.db
+*.db-*
+*.xls
+*.xlsx
+*.xlsm
+*.log
+__pycache__/
+.pytest_cache/
+.venv/

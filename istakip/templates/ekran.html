@@ -1,0 +1,20 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon, ilerleme %}
+{% block baslik %}Atölye Ekranı{% endblock %}{% block govde_sinif %}ekran{% endblock %}
+{% block govde %}
+<main id="icerik" data-canli>
+  <header><a href="/" aria-label="Çık">{{ ikon('geri') }}</a><h1>{{ firma }}</h1>
+    <p><b>{{ sayilar.bekliyor }}</b> bekliyor</p><p class="mavi"><b>{{ sayilar.uretimde }}</b> üretimde</p><p class="yesil"><b>{{ sayilar.hazir }}</b> hazır</p>
+    {% if sayilar.geciken %}<p class="kirmizi"><b>{{ sayilar.geciken }}</b> geciken</p>{% endif %}
+    <time id="saat"></time><button type="button" id="tam-ekran" class="dugme sade kucuk">Tam ekran</button></header>
+  <div class="ekran-govde">
+    <section class="ekran-isler" data-kaydir>{% for i in isler|sort(attribute='konum', reverse=true)|sort(attribute='acil', reverse=true) %}
+      <article class="{{ 'gec' if i.gecikti }}"><div class="ust"><b>{{ i.musteri }}</b>{% if i.acil %}<span class="etiket acil">Acil</span>{% endif %}</div>
+        <p>{{ i.no }}{% if i.termin %} · <span class="{{ 'kirmizi' if i.gecikti }}">{{ i.termin|tarih }}</span>{% endif %}{% if i.sorumlu %} · {{ i.sorumlu }}{% endif %}</p>
+        <ul>{% for k in i.kalemler[:4] %}<li><b>{{ k.adet|sayi }}</b> {{ k.ad }}{% if k.aciklama %} <small>{{ k.aciklama }}</small>{% endif %}</li>{% endfor %}{% if i.kalemler|length > 4 %}<li><small>+{{ i.kalemler|length - 4 }} kalem</small></li>{% endif %}</ul>
+        <div class="asama-ad {{ i.durum }}">{{ i.durum_ad }}</div>{{ ilerleme(i) }}</article>
+      {% else %}<p class="bos">Açık iş emri yok</p>{% endfor %}</section>
+    <section class="ekran-hazir" data-kaydir><h2>{{ ikon('tamam') }}Hazır</h2>{% for i in hazir %}
+      <article><b>{{ i.musteri }}</b><p>{{ i.no }} · {{ i.hazir_tarih|tarih }}</p></article>{% else %}<p class="bos">Teslim bekleyen iş yok</p>{% endfor %}</section>
+  </div>
+</main>
+{% endblock %}

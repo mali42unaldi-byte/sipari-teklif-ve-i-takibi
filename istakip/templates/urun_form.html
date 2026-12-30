@@ -1,0 +1,18 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}Ürün{% endblock %}
+{% block icerik %}
+<a class="geri" href="{{ url_for('urun_detay', urun_id=urun_id) if urun_id else url_for('stok_listesi') }}">{{ ikon('geri') }}Geri</a>
+<header class="tepe"><h1>{{ 'Ürünü düzenle' if urun_id else 'Yeni ürün' }}</h1></header>
+<form method="post" class="form" data-koru><input type="hidden" name="_csrf" value="{{ csrf }}">
+  <section class="kart alanlar">
+    <label>Stok kodu<input name="kod" value="{{ u.kod if u }}" required autocomplete="off"></label>
+    <label>Raf / yer<input name="raf" value="{{ u.raf if u }}"></label>
+    <label class="genis">Ürün adı<input name="ad" value="{{ u.ad if u }}" required></label>
+    <label>1 adet kaç birim?<input name="birim_miktar" inputmode="decimal" value="{{ u.birim_miktar if u else '1' }}"></label>
+    <label>Birim<select name="birim">{% for b in ['ad', 'kg', 'm', 'tk'] + ([u.birim] if u and u.birim not in ['ad', 'kg', 'm', 'tk'] else []) %}<option {% if u and u.birim == b %}selected{% endif %}>{{ b }}</option>{% endfor %}</select></label>
+    <label>Kritik seviye (adet)<input name="kritik" inputmode="decimal" value="{{ u.kritik if u else '' }}" placeholder="0 = uyarma"></label>
+    {% if not urun_id %}<label>Mevcut stok (adet)<input name="mevcut" inputmode="decimal" value="{{ u.mevcut if u }}"></label>{% endif %}
+  </section>
+  <div class="form-alt"><button class="dugme buyuk">Kaydet</button></div></form>
+{% if urun_id %}<form method="post" action="{{ url_for('urun_sil', urun_id=urun_id) }}"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="dugme tehlike" data-onay="Bu ürün stok listesinden silinsin mi?">Ürünü sil</button></form>{% endif %}
+{% endblock %}

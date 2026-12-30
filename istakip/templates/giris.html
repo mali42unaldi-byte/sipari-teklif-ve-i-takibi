@@ -1,0 +1,5 @@
+{% extends "temel.html" %}{% block baslik %}Giriş{% endblock %}
+{% block govde %}<main id="icerik" class="orta"><form method="post" class="kart form">
+  <img src="{{ url_for('static', filename='ikon-192.png') }}" alt="" width="64" height="64"><h1>{{ firma }}</h1>
+  <input type="hidden" name="_csrf" value="{{ csrf }}"><label>Şifre<input type="password" name="sifre" required autofocus autocomplete="current-password"></label>
+  <button class="dugme buyuk">Giriş yap</button></form></main>{% endblock %}

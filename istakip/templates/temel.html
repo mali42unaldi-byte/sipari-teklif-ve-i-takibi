@@ -1,0 +1,42 @@
+{% from "parca.html" import ikon %}
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="İş Takip">
+  <title>{% block baslik %}{{ firma }}{% endblock %}</title>
+  <link rel="manifest" href="{{ url_for('manifest') }}" crossorigin="use-credentials">
+  <link rel="icon" href="{{ url_for('static', filename='ikon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='ikon-192.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='stil.css') }}?v={{ surum }}">
+</head>
+<body class="{% block govde_sinif %}{% endblock %}" data-csrf="{{ csrf }}" data-rev="{{ rev }}">
+{% block govde %}
+{% set yol = request.path %}
+{% set menu = [
+  ('/', 'panel', 'Özet', yol == '/', 0),
+  ('/isler', 'is', 'İş Emirleri', yol.startswith('/isler'), 0),
+  ('/stok', 'stok', 'Stok', yol.startswith('/stok'), sayilar.azalan),
+  ('/ekran', 'ekran', 'Atölye Ekranı', False, 0),
+  ('/ayarlar', 'ayar', 'Ayarlar', yol.startswith('/ayarlar'), 0)] %}
+<nav class="yan" aria-label="Ana menü">
+  <div class="marka"><img src="{{ url_for('static', filename='ikon-192.png') }}" alt="" width="32" height="32"><b>{{ firma }}</b></div>
+  {% for adres, ik, ad, secili, rozet in menu %}
+  <a href="{{ adres }}" {% if secili %}aria-current="page"{% endif %}>{{ ikon(ik) }}<span>{{ ad }}</span>
+    {%- if ik == 'stok' %}<i class="rozet" data-sayi="azalan" {% if not rozet %}hidden{% endif %}>{{ rozet }}</i>{% endif %}</a>
+  {% endfor %}
+</nav>
+<main id="icerik" {% block canli %}{% endblock %}>
+  {% block icerik %}{% endblock %}
+</main>
+{% endblock %}
+<div id="bildirimler" role="status" aria-live="polite">
+  {% for tur, m in get_flashed_messages(with_categories=true) %}<div class="bildirim {{ tur }}">{{ m }}</div>{% endfor %}
+</div>
+<script src="{{ url_for('static', filename='uygulama.js') }}?v={{ surum }}"></script>
+</body>
+</html>

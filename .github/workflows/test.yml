@@ -1,0 +1,65 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -r requirements.txt pytest
+      - run: pytest -q tests
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kurulum
+        shell: cmd
+        run: call KUR.bat --sessiz --port 5077 --ag-sifresi deneme-123
+      - name: Program ve kurulum izleri
+        shell: pwsh
+        run: |
+          $h = "$env:LOCALAPPDATA\IsTakip"
+          (Invoke-RestMethod http://localhost:5077/saglik | Out-String)
+          if ((Invoke-WebRequest http://localhost:5077/).Content -notmatch 'name="sifre"') { throw 'giris sayfasi yok' }
+          foreach ($k in 'Desktop','Programs','Startup') {
+            if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath($k)) 'Is Takip.lnk'))) { throw "kisayol yok: $k" } }
+          netsh advfirewall firewall show rule name=IsTakip
+          if ($LASTEXITCODE) { throw 'guvenlik duvari kurali yok' }
+          & "$h\python\python.exe" -m pip install -q pytest
+          & "$h\python\python.exe" -m pytest -q tests/test_uygulama.py
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Durdur, baslat
+        shell: cmd
+        run: |
+          call "%LOCALAPPDATA%\IsTakip\DURDUR.bat" --sessiz || exit /b 1
+          curl -s http://localhost:5077/saglik && exit /b 1
+          call "%LOCALAPPDATA%\IsTakip\BASLAT.bat"
+          curl -sf --retry 30 --retry-delay 1 --retry-all-errors http://localhost:5077/saglik || exit /b 1
+      - name: GitHub'dan guncelleme
+        shell: cmd
+        run: |
+          echo 0.0.1> "%LOCALAPPDATA%\IsTakip\uygulama\VERSION"
+          call "%LOCALAPPDATA%\IsTakip\GUNCELLE.bat" --sessiz || exit /b 1
+          curl -sf http://localhost:5077/saglik || exit /b 1
+      - name: Ustune yeniden kurulum
+        shell: cmd
+        run: call KUR.bat --sessiz --port 5078
+      - name: Kaldirma
+        shell: pwsh
+        run: |
+          $h = "$env:LOCALAPPDATA\IsTakip"
+          Invoke-RestMethod http://localhost:5078/saglik
+          cmd /c "`"$h\KALDIR.bat`" --sessiz"
+          if ((Test-Path "$h\python") -or (Test-Path "$h\uygulama")) { throw 'kaldirilmadi' }
+          if (-not (Test-Path "$h\veri\istakip.db")) { throw 'veriler silinmis' }
+      - name: Gunlukler
+        if: always()
+        shell: pwsh
+        run: Get-Content "$env:LOCALAPPDATA\IsTakip\veri\*.log" -ErrorAction SilentlyContinue
