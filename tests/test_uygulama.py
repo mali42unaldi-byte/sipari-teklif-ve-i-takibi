@@ -10,7 +10,7 @@ import pytest
 
 os.environ["ISTAKIP_VERI"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from istakip import ayar, db as vt, excel, isler, web  # noqa: E402
+from istakip import ayar, db as vt, fiyat, kesim, web  # noqa: E402
 
 
 @pytest.fixture
@@ -47,7 +47,8 @@ class Istemci:
 
     def is_ac(self, urun_id, adet="4", **ek):
         r = self.post("/isler/yeni", **{**dict(musteri="Deneme A.Ş.", urun_id=[urun_id], kalem_ad=["x"],
-                                               adet=[adet], aciklama=[""], asama=["Kesim", "Kaynak"]), **ek})
+                                               adet=[adet], aciklama=[""], birim_miktar=[""],
+                                               birim=[""], kesim=[""], asama=["Kesim", "Kaynak"]), **ek})
         return int(r.request.path.rsplit("/", 1)[1])
 
 
@@ -91,7 +92,8 @@ def test_tum_sayfalar_acilir(c):
     i = c.is_ac(u, acil="1", termin="2020-01-01", notlar="<script>x</script>", telefon="0332 000")
     for yol in ["/", "/ekran", "/isler", "/isler?g=pano", "/isler?s=geciken", "/isler?s=teslim&q=ş", "/isler/yeni",
                 f"/isler/{i}", f"/isler/{i}/duzenle", f"/isler/{i}/yazdir", "/stok", "/stok?s=azalan&p=9",
-                "/stok/yeni", f"/stok/{u}", f"/stok/{u}/duzenle", "/ayarlar", "/stok/excel", "/ayarlar/yedek",
+                "/teklif", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
+                f"/api/kesim?olcu=1500x2&urun={u}", "/stok/yeni", f"/stok/{u}", f"/stok/{u}/duzenle", "/ayarlar", "/stok/excel", "/ayarlar/yedek",
                 "/saglik", "/manifest.webmanifest", "/api/urunler?q=pro", "/api/musteriler?q=deneme as"]:
         r = c.get(yol)
         assert r.status_code == 200, yol
@@ -104,11 +106,12 @@ def test_duzenleme_kurallari(c):
     u = c.urun()
     i = c.is_ac(u)
     c.post(f"/isler/{i}/duzenle", musteri="Yeni", urun_id=[u, ""], kalem_ad=["x", "Serbest ürün"], adet=["2", "1"],
-           aciklama=["", ""], asama=["Boya"])
+           aciklama=["", ""], birim_miktar=["", ""], birim=["", ""], kesim=["", ""], asama=["Boya"])
     assert c.stok()["ayrilan"] == 2
     sayfa = c.get(f"/isler/{i}").get_data(as_text=True)
     assert "Serbest ürün" in sayfa and "Boya" in sayfa and "Kaynak" not in sayfa
-    r = c.post("/isler/yeni", musteri="Kayıp Olmasın", urun_id=[u], kalem_ad=["x"], adet=["abc"], aciklama=[""])
+    r = c.post("/isler/yeni", musteri="Kayıp Olmasın", urun_id=[u], kalem_ad=["x"], adet=["abc"], aciklama=[""],
+               birim_miktar=[""], birim=[""], kesim=[""])
     assert "Kayıp Olmasın" in r.get_data(as_text=True)
     c.post(f"/isler/{i}/asama", hedef=2, konum=0)
     assert "düzenlenebilir" in c.get(f"/isler/{i}/duzenle", follow_redirects=True).get_data(as_text=True)
@@ -206,3 +209,126 @@ def test_sayi_hatali(m):
 def test_arama_turkce():
     assert vt.sade("ÇIĞIR İŞ Ünlü") == "cigir is unlu"
     assert vt.kod_duzelt("döner ı") == "DÖNER I"
+
+
+def _fiyat_kur(c):
+    d = vt.baglan()
+    fiyat.kur_yaz(d, 40)
+    fiyat.oran_yaz(d, dict(profil=[20, 15, 10, 5, 0], sdm=[30] * 5, vade=[0, 5, 5, 5, 5]))
+    d.executemany("INSERT INTO fiyat_kod (kod, ad, baz, carpan, dolar, tl) VALUES (?,?,?,?,?,?)", [
+        ("SC4", "Sac", None, 1, 0.5, 0), ("KRK6", "Kürek", "SC4", 1, 0, 10), ("KPC", "Lazer", "KRK6", 100, 0, 0)])
+    d.execute("INSERT INTO liste_fiyat VALUES ('SP505015', 100.10)")
+    d.close()
+
+
+def _teklif(c, satirlar, **ek):
+    alan = dict(urun_id="", kalem_ad="x", adet="1", birim_miktar="", birim="", birim_fiyat="10", elle="0",
+                tevkifatli="1", aciklama="", kesim="")
+    veri = {a: [{**alan, **s}[a] for s in satirlar] for a in alan}
+    r = c.post("/teklif/yeni", **{**dict(musteri="Deneme A.Ş.", opsiyon="2030-01-01", odeme="0", tevkifat="0"),
+                                  **veri, **ek})
+    return r
+
+
+def test_fiyat_hesabi(c):
+    _fiyat_kur(c)
+    d = vt.baglan()
+    f = fiyat.Fiyatlar(d)
+    assert f.hepsi("SC4") == [20.0, 21.0, 22.05, 23.16, 24.32]  # her vade üst üste %5, kuruş yukarı
+    assert f.hepsi("KRK6")[0] == 30 and f.hepsi("KPC")[0] == 3000
+    assert f.hepsi("SP505015") == [80.08, 85.09, 90.09, 95.1, 100.1]
+    assert f.birim("YOK") is None and f.birim("SP999") is None
+    fiyat.liste_zam(d, "SP", "10")
+    assert fiyat.Fiyatlar(d).liste["SP505015"] == 110.11
+    d.close()
+    c.post("/fiyatlar/kur", kur="60")
+    assert fiyat.Fiyatlar(vt.baglan()).hepsi("SC4")[0] == 30
+    assert "geri dönüyor" in c.post("/fiyatlar/kod", eski="SC4", kod="SC4", ad="Sac", baz="KPC").get_data(as_text=True)
+    assert "kullanılıyor" in c.post("/fiyatlar/kod", eski="SC4", sil="1").get_data(as_text=True)
+
+
+def test_teklif_toplam_excel_gibi():
+    k = [dict(adet=2, birim_miktar=50, birim_fiyat=40.5, tevkifatli=1),
+         dict(adet=1, birim_miktar=6, birim_fiyat=100, tevkifatli=0)]
+    h = {a: float(x) for a, x in fiyat.toplam(k, 100, 50).items()}
+    assert h == dict(ara=4650, iskonto=100, net=4550, kdv=910, tevkifat=405, genel=5055)
+
+
+def test_tekliften_is_emrine(c):
+    _fiyat_kur(c)
+    c.post("/stok/yeni", kod="SP505015", ad="50x50 Profil", birim="m", birim_miktar="6", mevcut="1", endeks="SP505015")
+    u = c.stok("SP505015")["id"]
+    assert c.get("/api/urunler?q=505015").json[0]["fiyatlar"][0] == 80.08
+    r = _teklif(c, [dict(urun_id=u, adet="3", birim_fiyat="80,08", kesim="1500 x 2, 850x4mm"),
+                    dict(kalem_ad="Özel sac kesim", birim="kg", birim_miktar="12,5", birim_fiyat="60")])
+    s = r.get_data(as_text=True)
+    assert "2.629,73" in s and "1500x2, 850x4" in s  # (3*6*80,08 + 750) * 1,2
+    tid = int(r.request.path.rsplit("/", 1)[1])
+    assert "sonradan değişti" not in s
+    c.post("/fiyatlar/liste", kod="SP505015", fiyat="200")
+    assert "sonradan değişti" in c.get(f"/teklif/{tid}").get_data(as_text=True)
+    for yol in ("duzenle", "yazdir", "fatura"):
+        assert c.get(f"/teklif/{tid}/{yol}").status_code == 200
+    f = openpyxl.load_workbook(BytesIO(c.get(f"/teklif/{tid}/fatura").data)).active
+    assert [h.value for h in f[2]] == ["P505015", "x", 18, 80.08, 20, None]
+    form = c.get(f"/isler/yeni?teklif={tid}").get_data(as_text=True)
+    assert "1500x2, 850x4" in form and 'value="12,5"' in form
+    ortak = dict(teklif=tid, musteri="Deneme A.Ş.", urun_id=[u], kalem_ad=["x"], adet=["3"], birim_miktar=["6"],
+                 birim=["m"], aciklama=[""], kesim=["1500x2, 850x4"], asama=["Testere Kesim"])
+    r = c.post("/isler/yeni", **ortak)
+    s = r.get_data(as_text=True)
+    assert "Stokta yok: 2 adet eksik" in s and "2 boydan" in s
+    assert "Onaylandı" in c.get(f"/teklif/{tid}").get_data(as_text=True)
+    assert "açılamaz" in c.post("/isler/yeni", **ortak).get_data(as_text=True)
+    assert "düzenlenebilir" in c.get(f"/teklif/{tid}/duzenle", follow_redirects=True).get_data(as_text=True)
+
+
+def test_teklif_hatalari(c):
+    for satir, ek, hata in [(dict(birim_fiyat=""), {}, "birim fiyat"), (dict(kesim="abc"), {}, "anlaşılamadı"),
+                            (dict(kesim="7000x1"), {}, "çıkmaz"), ({}, dict(iskonto="99"), "İskonto"),
+                            ({}, dict(tevkifat="7"), "tevkifat")]:
+        s = _teklif(c, [satir], **ek).get_data(as_text=True)
+        assert hata in s and "Yeni teklif" in s, hata
+
+
+def test_eksikler_sirayla_dagitilir(c):
+    u = c.urun(mevcut="5", kritik="0")
+    ilk, ikinci = c.is_ac(u, "4"), c.is_ac(u, "3", musteri="İkinci")
+    s = c.get("/eksikler").get_data(as_text=True)
+    assert f"/isler/{ikinci}" in s and f"/isler/{ilk}" not in s  # ilk işe yetiyor
+    s = c.get("/isler?s=eksik").get_data(as_text=True)
+    assert f"/isler/{ikinci}" in s and f'/isler/{ilk}"' not in s
+    c.post(f"/eksikler/{u}/siparis", miktar="10", tedarikci="Örnek Metal", beklenen="2030-01-01")
+    assert "Yeterli miktar" in c.get("/eksikler").get_data(as_text=True) and c.stok()["yolda"] == 10
+    t = vt.baglan().execute("SELECT id FROM tedarik").fetchone()[0]
+    c.post(f"/tedarik/{t}", miktar="4")
+    assert (c.stok()["mevcut"], c.stok()["yolda"]) == (9, 6)
+    assert "eksik olan sipariş yok" in c.get("/eksikler").get_data(as_text=True)
+    c.post(f"/tedarik/{t}", miktar="6")
+    assert (c.stok()["mevcut"], c.stok()["yolda"]) == (15, 0)
+
+
+def test_kesim():
+    assert kesim.coz("1500x2, 850 X 4 mm; 300") == [(1500, 2), (850, 4), (300, 1)]
+    assert kesim.plan([(1500, 4)], 6000)["boy"] == 2  # testere payı yüzünden dördüncü parça sığmaz
+    assert kesim.plan([(1490, 4)], 6000) == dict(parca=4, boy=1, artan=28)
+    assert kesim.boy_mm(dict(boy=None, birim="m", birim_miktar=7.65)) == 7650
+
+
+@pytest.mark.parametrize("degisti", [False, True])
+def test_eski_surumden_gecis(degisti):
+    for x in ayar.VERI.glob("istakip.db*"):
+        x.unlink()
+    d = vt.baglan()
+    d.executescript(vt.SEMA[0] + ";PRAGMA user_version=1;")
+    d.execute("INSERT INTO urun (kod, ad, mevcut, arama) VALUES ('A','A',7,'a')")
+    if degisti:
+        d.execute("UPDATE asama SET ad = 'Boru' WHERE ad = 'Boya'")
+    d.close()
+    vt.hazirla()
+    d = vt.baglan()
+    assert dict(d.execute("SELECT * FROM stok").fetchone())["mevcut"] == 7
+    asama = [a[0] for a in d.execute("SELECT ad FROM asama ORDER BY sira")]
+    assert asama == (["Kesim", "Büküm", "Kaynak", "Boru"] if degisti else
+                     ["Testere Kesim", "Lazer Kesim", "Boru Lazer", "Büküm"])
+    d.close()

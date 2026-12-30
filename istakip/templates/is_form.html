@@ -1,12 +1,13 @@
-{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani %}
 {% block baslik %}{{ baslik }}{% endblock %}
 {% macro kalem(k) %}
 <div class="kalem">
   <div class="oner"><input name="kalem_ad" value="{{ k.ad if k }}" placeholder="Stok kodu veya ürün adı yazın" aria-label="Ürün" autocomplete="off" data-oner="urunler">
-    <input type="hidden" name="urun_id" value="{{ k.urun_id or '' if k }}"><small class="stok-bilgi"></small></div>
+    <input type="hidden" name="urun_id" value="{{ k.urun_id or '' if k }}"><input type="hidden" name="birim_miktar" value="{{ k.birim_miktar if k }}"><input type="hidden" name="birim" value="{{ k.birim if k }}"><small class="stok-bilgi"></small></div>
   <input name="adet" value="{{ k.adet if k }}" inputmode="decimal" placeholder="Adet" aria-label="Adet">
   <input name="aciklama" value="{{ k.aciklama if k }}" placeholder="Not (ölçü, kesim…)" aria-label="Satır notu">
   <button type="button" class="simge" data-kalem-sil aria-label="Satırı sil">{{ ikon('sil') }}</button>
+  {{ kesim_alani(k) }}
 </div>
 {% endmacro %}
 {% block icerik %}
@@ -14,6 +15,7 @@
 <header class="tepe"><h1>{{ baslik }}</h1></header>
 <form method="post" class="form" data-koru>
   <input type="hidden" name="_csrf" value="{{ csrf }}">
+  {% if teklif %}<input type="hidden" name="teklif" value="{{ teklif.id }}">{% endif %}
   <section class="kart alanlar">
     <label class="genis oner">Müşteri<input name="musteri" value="{{ i.musteri if i }}" required autocomplete="off" data-oner="musteriler" {% if not i %}autofocus{% endif %}></label>
     <label>İlgili kişi<input name="yetkili" value="{{ i.yetkili if i }}"></label>
@@ -31,8 +33,8 @@
   </section>
   {% if konum == 0 %}
   <h2>Aşamalar</h2>
-  <section class="kart"><p class="ipucu">Bu işin geçeceği aşamaları seçin. Bekliyor, Hazır ve Teslim kendiliğinden eklenir.</p>
-    {% set secili = i.asamalar|map(attribute='ad')|list if i else asamalar %}
+  <section class="kart"><p class="ipucu">Bu işin geçeceği aşamaları seçin. Hiç seçmezseniz iş Bekliyor’dan doğrudan Hazır’a geçer. Kesim ölçüsü yazınca testere aşaması kendiliğinden seçilir.</p>
+    {% set secili = i.asamalar|map(attribute='ad')|list if i else [] %}
     <div class="cipler">{% for a in asamalar + (secili|reject('in', asamalar)|list) %}
       <label class="cip"><input type="checkbox" name="asama" value="{{ a }}" {% if a in secili %}checked{% endif %}><span>{{ a }}</span></label>{% endfor %}</div></section>
   {% endif %}

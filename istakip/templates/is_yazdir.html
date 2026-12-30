@@ -6,12 +6,13 @@
 dl{display:grid;grid-template-columns:max-content 1fr max-content 1fr;gap:4px 14px;margin:0 0 16px}dt{color:#555}dd{margin:0;font-weight:600}
 table{width:100%;border-collapse:collapse}th,td{border:1px solid #888;padding:7px 9px;text-align:left}th{background:#eee}.s{text-align:right;white-space:nowrap}
 .asama{display:flex;flex-wrap:wrap;gap:16px;margin:18px 0}.asama span::before{content:"";display:inline-block;width:14px;height:14px;border:1.5px solid #000;margin-right:6px;vertical-align:-2px}
-.asama .b::before{background:#000}.not{white-space:pre-wrap;border:1px solid #888;padding:9px}.imza{display:flex;justify-content:space-around;margin-top:50px}</style></head>
+.asama .b::before{background:#000}.olcu{display:inline-block;margin-right:16px}.olcu::before{content:"";display:inline-block;width:11px;height:11px;border:1px solid #000;margin-right:5px}.not{white-space:pre-wrap;border:1px solid #888;padding:9px}.imza{display:flex;justify-content:space-around;margin-top:50px}</style></head>
 <body><button onclick="print()">Yazdır</button>
-<header><div><h1>İş Emri</h1>{{ firma }}</div><div style="text-align:right"><h1>{{ i.no }}</h1>{{ i.olusturma|tarih }}{% if i.acil %} · <b>ACİL</b>{% endif %}</div></header>
-<dl><dt>Müşteri</dt><dd>{{ i.musteri }}</dd><dt>Termin</dt><dd>{{ i.termin|tarih or '-' }}</dd><dt>İlgili kişi</dt><dd>{{ i.yetkili or '-' }}</dd><dt>Sorumlu</dt><dd>{{ i.sorumlu or '-' }}</dd><dt>Telefon</dt><dd>{{ i.telefon or '-' }}</dd></dl>
+<header><div><h1>İş Emri</h1>{{ firma }}</div><div style="text-align:right"><h1>{{ i.no }}</h1>{{ i.olusturma|tarih(true) }}{% if i.acil %} · <b>ACİL</b>{% endif %}</div></header>
+<dl><dt>Müşteri</dt><dd>{{ i.musteri }}</dd><dt>Termin</dt><dd>{{ i.termin|tarih(true) or '-' }}</dd><dt>İlgili kişi</dt><dd>{{ i.yetkili or '-' }}</dd><dt>Sorumlu</dt><dd>{{ i.sorumlu or '-' }}</dd><dt>Telefon</dt><dd>{{ i.telefon or '-' }}</dd></dl>
 <table><tr><th>Stok kodu</th><th>Ürün açıklaması</th><th class="s">Adet</th><th class="s">Miktar</th><th>Not</th></tr>
-{% for k in i.kalemler %}<tr><td>{{ k.kod }}</td><td>{{ k.ad }}</td><td class="s"><b>{{ k.adet|sayi }}</b></td><td class="s">{{ (k.adet * k.birim_miktar)|sayi }} {{ k.birim }}</td><td>{{ k.aciklama }}</td></tr>{% endfor %}</table>
+{% for k in i.kalemler %}<tr><td>{{ k.kod }}</td><td>{{ k.ad }}</td><td class="s"><b>{{ k.adet|sayi }}</b></td><td class="s">{{ (k.adet * k.birim_miktar)|sayi }} {{ k.birim }}</td><td>{{ k.aciklama }}</td></tr>
+{% if k.olculer %}<tr><td></td><td colspan="4"><b>Kesim:</b> {% for b, a in k.olculer %}<span class="olcu">{{ b }} mm × {{ a }}</span>{% endfor %} ({{ k.plan.parca }} parça, {{ k.plan.boy }} boy)</td></tr>{% endif %}{% endfor %}</table>
 <div class="asama">{% for a in i.asamalar %}<span class="{{ 'b' if i.konum > a.sira }}">{{ a.ad }}</span>{% endfor %}<span class="{{ 'b' if i.konum > i.asamalar|length }}">Hazır</span></div>
 {% if i.notlar %}<div class="not">{{ i.notlar }}</div>{% endif %}
 <div class="imza"><span>Hazırlayan</span><span>Teslim alan</span></div></body></html>

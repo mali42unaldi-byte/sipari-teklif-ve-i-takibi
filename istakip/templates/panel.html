@@ -1,13 +1,14 @@
 {% extends "temel.html" %}{% from "parca.html" import ikon, is_satiri, stok_satiri %}
 {% block canli %}data-canli{% endblock %}
 {% block icerik %}
-<header class="tepe"><h1>Özet</h1><a class="dugme" href="{{ url_for('is_yeni') }}">{{ ikon('arti') }}İş emri</a></header>
+<header class="tepe"><h1>Özet</h1><div class="dugmeler"><a class="dugme sade" href="{{ url_for('is_yeni') }}">{{ ikon('arti') }}İş emri</a><a class="dugme" href="{{ url_for('teklif_yeni') }}">{{ ikon('arti') }}Teklif</a></div></header>
 <section class="kutular">
   <a href="/isler" class="kutu"><span>Bekliyor</span><b>{{ sayilar.bekliyor }}</b></a>
   <a href="/isler?g=pano" class="kutu"><span>Üretimde</span><b class="mavi">{{ sayilar.uretimde }}</b></a>
   <a href="/isler?s=hazir" class="kutu"><span>Hazır</span><b class="yesil">{{ sayilar.hazir }}</b></a>
   <a href="/isler?s=geciken" class="kutu"><span>Geciken</span><b class="{{ 'kirmizi' if sayilar.geciken }}">{{ sayilar.geciken }}</b></a>
   <a href="/stok?s=azalan" class="kutu"><span>Azalan stok</span><b class="{{ 'turuncu' if sayilar.azalan }}">{{ sayilar.azalan }}</b></a>
+  <a href="/eksikler" class="kutu"><span>Stokta olmayan</span><b class="{{ 'kirmizi' if sayilar.eksik }}">{{ sayilar.eksik }}</b></a>
 </section>
 {% if not urun_var %}
 <section class="kart bos"><h2>Başlamak için ürünlerinizi aktarın</h2>

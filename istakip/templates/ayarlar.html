@@ -10,6 +10,8 @@
       <p class="ipucu">Fiyat teklifi dosyanızdan ürünleri, müşterileri ve çalışanları alır. Tekrar aktarmak güvenlidir, kayıtlar çoğalmaz.</p>
       <input type="file" name="dosya" accept=".xlsx,.xlsm" required aria-label="Excel dosyası">
       <p class="ipucu">Toplu stok girişi için <a href="{{ url_for('stok_excel') }}">stok listesini indirin</a>, “Mevcut Stok” ve “Kritik Seviye” sütunlarını doldurup buradan geri yükleyin. Mevcut Stok sütunu sayım olarak işlenir; boş hücreler değişmez.</p>
+      <label class="anahtar"><span>Fiyatları ve dolar kurunu da al</span><input type="checkbox" name="fiyat" value="1" {% if not fiyat_var %}checked{% endif %}></label>
+      {% if fiyat_var %}<p class="ipucu">Açarsanız programda değiştirdiğiniz fiyatların yerine Excel’dekiler yazılır.</p>{% endif %}
       <button class="dugme">Aktar</button><p class="ipucu">Kayıtlı müşteri: {{ musteri_sayisi }}</p></form></section>
   <section><h2>Genel</h2>
     <form method="post" action="{{ url_for('ayar_genel') }}" class="kart form">{{ gizli() }}
@@ -17,7 +19,14 @@
       <label>Üretim aşamaları (her satıra bir tane, sırasıyla)<textarea name="asamalar" rows="6">{{ asama_metin }}</textarea></label>
       <p class="ipucu">Bekliyor, Hazır ve Teslim edildi her işte vardır. Değişiklik yeni iş emirlerinde geçerli olur.</p>
       <label>Çalışanlar (her satıra bir kişi)<textarea name="personel" rows="6">{{ personel_metin }}</textarea></label>
+      <label>Teklif başlığında firma ünvanı<input name="unvan" value="{{ metin.unvan }}"></label>
+      <label>Adres, telefon, web (her satıra bir tane)<textarea name="iletisim" rows="5">{{ metin.iletisim }}</textarea></label>
+      <label>Banka hesapları (her satıra bir tane)<textarea name="banka" rows="4">{{ metin.banka }}</textarea></label>
+      <label>Teklif altı notları (her satıra bir tane)<textarea name="teklif_not" rows="4">{{ metin.teklif_not }}</textarea></label>
       <button class="dugme">Kaydet</button></form></section>
+  <section><h2>Teklif logosu</h2><form method="post" action="{{ url_for('ayar_logo') }}" enctype="multipart/form-data" class="kart form">{{ gizli() }}
+    {% if logo %}<img src="{{ url_for('logo') }}" alt="Logo" style="max-width:200px;max-height:90px">{% endif %}
+    <input type="file" name="logo" accept="image/png,image/jpeg" aria-label="Logo"><button class="dugme sade">Kaydet</button></form></section>
 </div>
 <div>
   <section><h2>Güncelleme</h2><div class="kart form">

@@ -10,7 +10,9 @@
   <div class="kutu"><span>İşlere ayrılan</span><b>{{ u.ayrilan|sayi }}</b></div>
   <div class="kutu"><span>Kullanılabilir</span><b class="{{ 'kirmizi' if u.kullanilabilir < 0 else 'turuncu' if u.azalan }}">{{ u.kullanilabilir|sayi }}</b></div>
   <div class="kutu"><span>Kritik seviye</span><b>{{ u.kritik|sayi if u.kritik else '-' }}</b></div>
+  {% if u.yolda %}<a class="kutu" href="/eksikler"><span>Tedarikte</span><b>{{ u.yolda|sayi }}</b></a>{% endif %}
 </section>
+{% if fiyatlar[0] is not none %}<h2>Satış fiyatı ({{ u.birim }})</h2><section class="kart kaydir"><table class="tablo"><tr>{% for o in odeme %}<th>{{ o }}</th>{% endfor %}</tr><tr>{% for f in fiyatlar %}<td>{{ f|para if f is not none }} TL</td>{% endfor %}</tr></table></section>{% endif %}
 <div class="iki">
   <div><section><h2>Stok hareketi</h2>
     <form method="post" action="{{ url_for('urun_hareket', urun_id=u.id) }}" class="kart form">

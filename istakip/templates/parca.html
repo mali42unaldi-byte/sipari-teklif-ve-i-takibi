@@ -5,6 +5,9 @@
 {%- elif ad == 'stok' %}<path d="M12 3l8 4.3v9.4L12 21l-8-4.3V7.3zM4 7.3l8 4.4 8-4.4M12 11.7V21"/>
 {%- elif ad == 'ekran' %}<rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16.5V20"/>
 {%- elif ad == 'ayar' %}<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
+{%- elif ad == 'teklif' %}<path d="M7 3.5h7l4.5 4.5v10.5a2 2 0 0 1-2 2h-9.5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM13.5 3.5V8.5h5M9 13h6M9 16.5h4"/>
+{%- elif ad == 'fiyat' %}<path d="M4 4.500h7.500L20 13l-7 7-8.500-8.500z"/><circle cx="8.300" cy="8.700" r="1.300"/>
+{%- elif ad == 'diger' %}<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.500"/>
 {%- elif ad == 'arti' %}<path d="M12 5v14M5 12h14"/>
 {%- elif ad == 'ara' %}<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>
 {%- elif ad == 'geri' %}<path d="M14.5 5l-7 7 7 7"/>
@@ -51,7 +54,16 @@
 {% macro stok_satiri(u) -%}
 <li class="satir"><a class="ana" href="{{ url_for('urun_detay', urun_id=u.id) }}">
   <span class="ust"><b>{{ u.ad }}</b></span>
-  <span class="alt">{{ u.kod }}{% if u.raf %} · Raf {{ u.raf }}{% endif %}{% if u.ayrilan %} · {{ u.ayrilan|sayi }} ayrıldı{% endif %}</span></a>
+  <span class="alt">{{ u.kod }}{% if u.raf %} · Raf {{ u.raf }}{% endif %}{% if u.ayrilan %} · {{ u.ayrilan|sayi }} ayrıldı{% endif %}{% if u.yolda %} · {{ u.yolda|sayi }} yolda{% endif %}</span></a>
   <span class="miktar {{ 'kirmizi' if u.kullanilabilir < 0 else 'turuncu' if u.azalan }}"><b>{{ u.kullanilabilir|sayi }}</b><small>{% if u.azalan %}{{ ikon('uyari') }}{% endif %}{% if u.kritik %}en az {{ u.kritik|sayi }}{% else %}adet{% endif %}</small></span>
 </li>
+{%- endmacro %}
+
+{% macro kesim_satiri(k) -%}
+{% if k.olculer %}<span class="kesim">{% for b, a in k.olculer %}<span>{{ b }} mm × <b>{{ a }}</b></span>{% endfor %}</span>
+<span class="alt {{ 'turuncu' if k.plan.boy > k.adet }}">{{ k.plan.parca }} parça, {{ k.plan.boy }} boydan çıkar{% if k.plan.boy > k.adet %}; işte {{ k.adet|sayi }} adet yazıyor{% endif %}</span>{% endif %}
+{%- endmacro %}
+
+{% macro kesim_alani(k) -%}
+<div class="kesim-alan"><input name="kesim" value="{{ k.kesim if k }}" placeholder="Kesim ölçüleri: 1500x2, 850x4 (mm x adet)" aria-label="Kesim ölçüleri" data-kesim autocomplete="off"><small class="kesim-bilgi"></small></div>
 {%- endmacro %}

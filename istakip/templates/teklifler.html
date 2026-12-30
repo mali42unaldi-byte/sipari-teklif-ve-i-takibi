@@ -1,0 +1,11 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}Teklifler{% endblock %}{% block canli %}data-canli{% endblock %}
+{% block icerik %}
+<header class="tepe"><h1>Teklifler</h1><a class="dugme" href="{{ url_for('teklif_yeni') }}">{{ ikon('arti') }}Yeni</a></header>
+<div class="arac"><form class="ara" role="search">{{ ikon('ara') }}<input type="search" name="q" value="{{ q }}" placeholder="Müşteri, ürün veya numara" aria-label="Teklif ara"><input type="hidden" name="s" value="{{ s }}"></form>
+  <div class="secim">{% for k, ad in durumlar.items()|list + [('tumu', 'Tümü')] %}<a href="{{ url_for('teklif_listesi', s=k, q=q or None) }}" {% if s == k %}aria-current="true"{% endif %}>{{ ad }}</a>{% endfor %}</div></div>
+<ul class="kart liste">{% for t in teklifler %}<li class="satir"><a class="ana" href="{{ url_for('teklif_detay', tid=t.id) }}"><span class="ust"><b>{{ t.musteri }}</b>
+  {% if s == 'tumu' %}<span class="etiket {{ {'onay': 'hazir', 'red': 'iptal'}[t.durum] if t.durum != 'acik' }}">{{ durumlar[t.durum] }}</span>{% endif %}{% if t.durum == 'acik' and t.opsiyon < bugun %}<span class="etiket acil">Süresi geçti</span>{% endif %}</span>
+  <span class="alt">{{ t.no }} · {{ t.tarih|tarih }} · {{ odeme[t.odeme] }}{% if t.hazirlayan %} · {{ t.hazirlayan }}{% endif %}</span></a>
+  <span class="miktar"><b>{{ t.genel|para }}</b><small>TL</small></span></li>{% else %}<li class="bos">{{ 'Aramanızla eşleşen teklif yok.' if q else 'Bu listede teklif yok.' }}</li>{% endfor %}</ul>
+{% endblock %}

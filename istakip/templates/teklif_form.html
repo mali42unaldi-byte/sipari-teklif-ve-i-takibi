@@ -1,0 +1,42 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani %}
+{% block baslik %}{{ baslik }}{% endblock %}
+{% macro kalem(k) %}
+<div class="kalem teklif-kalem" data-fiyatlar="{{ (k.fiyatlar if k else [])|tojson|forceescape }}">
+  <div class="oner"><input name="kalem_ad" value="{{ k.ad if k }}" placeholder="Stok kodu veya ürün adı" aria-label="Ürün" autocomplete="off" data-oner="urunler">
+    <input type="hidden" name="urun_id" value="{{ k.urun_id or '' if k }}"><input type="hidden" name="elle" value="{{ '1' if k and k.elle else '0' }}"><small class="stok-bilgi"></small></div>
+  <label><span>Adet</span><input name="adet" value="{{ k.adet if k }}" inputmode="decimal"></label>
+  <label><span>Birim/adet</span><input name="birim_miktar" value="{{ k.birim_miktar if k }}" inputmode="decimal"></label>
+  <label><span>Birim</span><input name="birim" value="{{ k.birim if k }}" list="birimler" placeholder="kg"></label>
+  <label><span>Birim fiyat</span><input name="birim_fiyat" value="{{ k.birim_fiyat if k }}" inputmode="decimal"></label>
+  <output><span>Toplam</span><b>0,00</b></output>
+  <button type="button" class="simge" data-kalem-sil aria-label="Satırı sil">{{ ikon('sil') }}</button>
+  <div class="kalem-alt">{{ kesim_alani(k) }}<input name="aciklama" value="{{ k.aciklama if k }}" placeholder="Satır notu" aria-label="Satır notu">
+    <label class="tevkifat-sec"><span>Tevkifat</span><select name="tevkifatli"><option value="1">Var</option><option value="0" {% if k and not k.tevkifatli %}selected{% endif %}>Yok</option></select></label></div>
+</div>
+{% endmacro %}
+{% block icerik %}
+<a class="geri" href="{{ url_for('teklif_detay', tid=tid) if tid else url_for('teklif_listesi') }}">{{ ikon('geri') }}Geri</a>
+<header class="tepe"><div><h1>{{ baslik }}</h1><p class="alt">Dolar kuru: <b>{{ kur|sayi }} TL</b> · <a href="/fiyatlar" target="_blank">Fiyatlar</a></p></div></header>
+{% if not kur %}<p class="serit turuncu">{{ ikon('uyari') }}<span>Fiyatlar henüz yok. <a href="/ayarlar#excel">Excel’den aktarın</a>.</span></p>{% endif %}
+<form method="post" class="form" data-koru id="teklif-form"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="kur" value="{{ t.kur|sayi if tid and t.kur is number else t.kur or kur|sayi }}" data-guncel="{{ kur|sayi }}">
+  <section class="kart alanlar uclu">
+    <label class="iki-sutun oner">Müşteri<input name="musteri" value="{{ t.musteri }}" required autocomplete="off" data-oner="musteriler" {% if not t.musteri %}autofocus{% endif %}></label>
+    <label>Teklifi veren<input name="hazirlayan" list="personel" value="{{ t.hazirlayan }}"></label>
+    <label class="iki-sutun">Adres<input name="adres" value="{{ t.adres }}"></label>
+    <label>Teklif opsiyonu<input name="opsiyon" type="date" value="{{ t.opsiyon }}" required></label>
+    <label>İlgili kişi<input name="yetkili" value="{{ t.yetkili }}"></label>
+    <label>Telefon<input name="telefon" type="tel" value="{{ t.telefon }}"></label>
+    <label>Tevkifat<select name="tevkifat"><option value="0">%0</option><option value="50" {% if t.tevkifat == 50 %}selected{% endif %}>%50</option></select></label>
+    <div class="genis"><span class="etiket-yazi">Ödeme şekli</span><div class="secim radyo">{% for o in odeme %}<label><input type="radio" name="odeme" value="{{ loop.index0 }}" {% if t.odeme == loop.index0 %}checked{% endif %}><span>{{ o }}</span></label>{% endfor %}</div></div>
+    <datalist id="personel">{% for p in personel %}<option value="{{ p }}">{% endfor %}</datalist><datalist id="birimler">{% for b in ['kg', 'm', 'ad', 'tk'] %}<option value="{{ b }}">{% endfor %}</datalist>
+  </section>
+  <div class="baslik-satir"><h2>Ürünler</h2>{% if t.kalemler %}<button type="button" class="dugme sade kucuk" id="fiyat-yenile">Güncel fiyatları getir</button>{% endif %}</div>
+  <section class="kart kalemler"><div id="kalemler">{% for k in t.kalemler or [none] %}{{ kalem(k) }}{% endfor %}</div>
+    <button type="button" class="dugme sade" id="kalem-ekle">{{ ikon('arti') }}Satır ekle</button><template id="kalem-sablon">{{ kalem(none) }}</template></section>
+  <div class="iki teklif-alt"><section><h2>Not</h2><div class="kart form"><textarea name="notlar" rows="5" aria-label="Not">{{ t.notlar }}</textarea></div></section>
+    <section><h2>Tutar</h2><dl class="kart bilgi" id="tutar"><div><dt>Toplam</dt><dd data-t="ara">0,00</dd></div>
+      <div><dt><label for="iskonto">İskonto (TL)</label></dt><dd><input id="iskonto" name="iskonto" value="{{ t.iskonto }}" inputmode="decimal"></dd></div>
+      <div><dt>KDV (%20)</dt><dd data-t="kdv">0,00</dd></div><div data-tevkifat><dt>Tevkifat (%50)</dt><dd data-t="tevkifat">0,00</dd></div><div class="genel"><dt>Genel toplam</dt><dd data-t="genel">0,00</dd></div></dl></section></div>
+  <div class="form-alt"><button class="dugme buyuk">Teklifi kaydet</button></div>
+</form>
+{% endblock %}

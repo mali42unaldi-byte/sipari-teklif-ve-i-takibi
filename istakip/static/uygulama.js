@@ -123,11 +123,16 @@ function oneriSec(i) {
     const satir = girdi.closest('.kalem');
     girdi.value = v.ad;
     $('[name=urun_id]', satir).value = v.id;
+    $('[name=birim_miktar]', satir).value = trYaz(v.birim_miktar);
+    $('[name=birim]', satir).value = v.birim;
+    satir.dataset.fiyatlar = JSON.stringify(v.fiyatlar);
+    if (satir.matches('.teklif-kalem')) { elleYap(satir, false); fiyatKoy(satir); }
+    kesimBak(satir);
     $('.stok-bilgi', satir).textContent = `${v.kod} · kullanılabilir: ${v.kullanilabilir.toLocaleString('tr-TR')}`;
     $('[name=adet]', satir).focus();
   } else {
     girdi.value = v.ad;
-    for (const a of ['yetkili', 'telefon']) { const h = girdi.form.elements[a]; if (!h.value) h.value = v[a]; }
+    for (const a of ['yetkili', 'telefon', 'adres']) { const h = girdi.form.elements[a]; if (h) h.value = v[a]; }
   }
   oneriKapat();
 }
@@ -141,7 +146,10 @@ document.addEventListener('input', e => {
   if (!g.dataset.oner) return;
   if (g.dataset.oner === 'urunler') {
     const s = g.closest('.kalem');
-    $('[name=urun_id]', s).value = '';
+    if ($('[name=urun_id]', s).value) {  // seçili ürün bırakıldı: onun ölçü ve fiyatı da gitsin
+      for (const a of ['urun_id', 'birim_miktar', 'birim', 'birim_fiyat']) { const h = $(`[name=${a}]`, s); if (h) h.value = ''; }
+      s.dataset.fiyatlar = '[]';
+    }
     $('.stok-bilgi', s).textContent = g.value.trim() ? 'Listeden seçilmezse stoktan düşülmez' : '';
   }
   clearTimeout(bekleyen);
@@ -181,16 +189,101 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('focusout', e => { if (oneri && e.target === oneri.girdi) oneriKapat(); });
 
+/* ---------- teklif hesabı ---------- */
+const trYaz = x => x == null ? '' : String(x).replace('.', ',');
+const para = x => x.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function sayiOku(m) {  // sunucudaki sayi() ile aynı kurallar
+  m = String(m).replace(/\s/g, '');
+  if (m.includes(',')) m = m.replace(/\./g, '').replace(',', '.');
+  else if (/^[+-]?[1-9]\d{0,2}(\.\d{3})+$/.test(m)) m = m.replace(/\./g, '');
+  return m === '' ? 0 : Number(m) || 0;
+}
+const tForm = $('#teklif-form');
+function elleYap(satir, elle) {
+  $('[name=elle]', satir).value = elle ? '1' : '0';
+  satir.toggleAttribute('data-elle', elle);
+}
+function fiyatKoy(satir) {
+  const f = JSON.parse(satir.dataset.fiyatlar || '[]')[+tForm.elements.odeme.value];
+  if ($('[name=elle]', satir).value === '1' || !$('[name=urun_id]', satir).value) return;
+  $('[name=birim_fiyat]', satir).value = trYaz(f);
+  hesapla();
+}
+function hesapla() {
+  let ara = 0, tev = 0;
+  const tevkifat = tForm.elements.tevkifat.value === '50';
+  $$('.teklif-kalem', $('#kalemler')).forEach(s => {
+    const al = a => sayiOku($(`[name=${a}]`, s).value);
+    const t = al('adet') * al('birim_miktar') * al('birim_fiyat');
+    $('output b', s).textContent = para(t);
+    ara += t;
+    if (tevkifat && $('[name=tevkifatli]', s).value === '1') tev += t * 0.1;
+    s.toggleAttribute('data-elle', $('[name=elle]', s).value === '1');
+  });
+  const net = ara - sayiOku(tForm.elements.iskonto.value), kdv = net * 0.2;
+  for (const [a, x] of Object.entries({ ara, kdv, tevkifat: -tev, genel: net + kdv - tev })) $(`[data-t=${a}]`).textContent = para(x);
+  $('[data-tevkifat]').hidden = !tevkifat;
+  $$('.tevkifat-sec').forEach(x => x.style.setProperty('display', tevkifat ? '' : 'none', tevkifat ? '' : 'important'));
+}
+if (tForm) {
+  tForm.addEventListener('input', e => {
+    if (e.target.name === 'birim_fiyat') elleYap(e.target.closest('.kalem'), true);
+    hesapla();
+  });
+  const hepsi = () => $$('.teklif-kalem', $('#kalemler')).forEach(fiyatKoy);
+  tForm.addEventListener('change', e => {
+    if (e.target.name === 'odeme') { tForm.elements.kur.value = tForm.elements.kur.dataset.guncel; hepsi(); }
+    hesapla();
+  });
+  const y = $('#fiyat-yenile');
+  if (y) y.onclick = () => {
+    const elle = $$('.teklif-kalem[data-elle]', $('#kalemler')).filter(s => $('[name=urun_id]', s).value);
+    if (elle.length && confirm(`${elle.length} satırın fiyatı elle yazılmış. Onlar da liste fiyatına dönsün mü?`)) elle.forEach(s => elleYap(s, false));
+    tForm.elements.kur.value = tForm.elements.kur.dataset.guncel;
+    hepsi();
+    bildir('Güncel fiyatlar getirildi. Kaydetmeyi unutmayın.', 'tamam');
+  };
+  hesapla();
+}
+
+/* ---------- kesim ölçüleri ---------- */
+let kesimBekle;
+async function kesimBak(satir) {
+  const g = $('[data-kesim]', satir), b = $('.kesim-bilgi', satir), olcu = g.value;
+  b.className = 'kesim-bilgi';
+  if (!olcu.trim()) { b.textContent = ''; return; }
+  let d;
+  try { d = await (await fetch(`/api/kesim?olcu=${encodeURIComponent(olcu)}&urun=${$('[name=urun_id]', satir).value}`)).json(); } catch { return; }
+  if (g.value !== olcu) return;
+  if (d.hata) { b.textContent = d.hata; b.classList.add('kirmizi'); return; }
+  const adet = sayiOku($('[name=adet]', satir).value);
+  b.textContent = `${d.parca} parça · ${d.boy_mm} mm boydan ${d.boy} adet gerekir · artan ${d.artan} mm`;
+  if (adet && adet !== d.boy) { b.textContent += ` · satırda ${trYaz(adet)} adet yazıyor`; b.classList.add('turuncu'); }
+  const testere = $$('[name=asama]').find(x => /testere/i.test(x.value));
+  if (testere && !testere.dataset.elle) testere.checked = true;
+}
+document.addEventListener('input', e => {
+  if (e.target.name === 'asama') e.target.dataset.elle = '1';
+  if (!e.target.matches('[data-kesim], .kalem [name=adet]')) return;
+  clearTimeout(kesimBekle);
+  kesimBekle = setTimeout(() => kesimBak(e.target.closest('.kalem')), 250);
+});
+$$('#kalemler .kalem').forEach(kesimBak);
+/* liste fiyatı değişince Kaydet düğmesi görünsün */
+document.addEventListener('input', e => { if (e.target.matches('[data-degisen]')) e.target.form.querySelector('button').hidden = e.target.value === e.target.defaultValue; });
+
 /* ---------- iş emri satırları ---------- */
 const kalemler = $('#kalemler');
 if (kalemler) {
   $('#kalem-ekle').onclick = () => {
     kalemler.append($('#kalem-sablon').content.cloneNode(true));
     $('input', kalemler.lastElementChild).focus();
+    if (tForm) hesapla();
   };
   kalemler.addEventListener('click', e => {
     if (!e.target.closest('[data-kalem-sil]')) return;
     e.target.closest('.kalem').remove();
+    if (tForm) hesapla();
     if (!kalemler.children.length) $('#kalem-ekle').click();
   });
 }

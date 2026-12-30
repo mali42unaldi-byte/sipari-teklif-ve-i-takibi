@@ -1,4 +1,4 @@
-{% extends "temel.html" %}{% from "parca.html" import ikon, durum_etiketi, ilerlet %}
+{% extends "temel.html" %}{% from "parca.html" import ikon, durum_etiketi, ilerlet, kesim_satiri %}
 {% block baslik %}{{ i.no }}{% endblock %}{% block canli %}data-canli{% endblock %}
 {% block icerik %}
 <a class="geri" href="{{ url_for('is_listesi') }}">{{ ikon('geri') }}İş emirleri</a>
@@ -31,7 +31,8 @@
       <ul class="kart liste">{% for k in i.kalemler %}<li class="satir">
         <span class="ana"><span class="ust">{% if k.urun_id and k.mevcut is not none %}<a href="{{ url_for('urun_detay', urun_id=k.urun_id) }}"><b>{{ k.ad }}</b></a>{% else %}<b>{{ k.ad }}</b>{% endif %}</span>
           <span class="alt">{{ k.kod }}{% if k.raf %} · Raf {{ k.raf }}{% endif %}{% if k.aciklama %}{{ ' · ' if k.kod }}{{ k.aciklama }}{% endif %}</span>
-          {% if i.acik and k.mevcut is not none and k.kullanilabilir < 0 %}<span class="alt kirmizi">Stokta {{ k.mevcut|sayi }} adet var, açık işlere {{ (-k.kullanilabilir)|sayi }} adet yetmiyor</span>{% endif %}</span>
+          {{ kesim_satiri(k) }}
+          {% if k.eksik %}<span class="alt kirmizi">Stokta yok: {{ k.eksik|sayi }} adet eksik</span>{% endif %}</span>
         <span class="miktar"><b>{{ k.adet|sayi }}</b><small>{% if k.birim != 'ad' %}{{ (k.adet * k.birim_miktar)|sayi }} {{ k.birim }}{% else %}adet{% endif %}</small></span></li>{% endfor %}</ul></section>
     <section><h2>Bilgiler</h2><dl class="kart bilgi">
       {% for ad, d in [('Termin', i.termin|tarih), ('Sorumlu', i.sorumlu), ('İlgili kişi', i.yetkili)] if d %}<div><dt>{{ ad }}</dt><dd>{{ d }}</dd></div>{% endfor %}

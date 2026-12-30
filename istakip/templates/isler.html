@@ -26,7 +26,7 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="secim sekmeler">
+<div class="secim sekmeler kayar">
   {% for k, v in sekmeler.items() %}<a href="{{ url_for('is_listesi', s=k, q=q or None) }}" {% if sekme == k %}aria-current="true"{% endif %}>{{ v[0] }}</a>{% endfor %}
 </div>
 <ul class="kart liste">{% for i in isler %}{{ is_satiri(i, csrf) }}{% else %}<li class="bos">{{ 'Aramanızla eşleşen iş emri yok.' if q else 'Bu listede iş emri yok.' }}</li>{% endfor %}</ul>

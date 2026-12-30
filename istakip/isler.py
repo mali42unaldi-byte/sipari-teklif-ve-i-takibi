@@ -7,6 +7,7 @@ Konum: 0 = Bekliyor, 1..n = üretim aşamaları, n+1 = Hazır, n+2 = Teslim edil
 """
 from datetime import date, datetime
 
+from . import kesim
 from .db import Hata, islem, kod_duzelt, sade, sayi, simdi
 
 DURUM = {"bekliyor": "Bekliyor", "uretimde": "Üretimde", "hazir": "Hazır",
@@ -54,7 +55,10 @@ def urun_kaydet(db, f, urun_id=None):
     if bm <= 0 or kritik < 0:
         raise Hata("Birim/Adet sıfırdan büyük, kritik seviye sıfır veya büyük olmalı.")
     raf = (f.get("raf") or "").strip()[:40]
-    alan = (kod, ad, birim, bm, kritik, raf, sade(f"{kod} {ad} {raf}"))
+    boy = sayi(f.get("boy"), "Boy", 0)
+    if not 0 <= boy <= 20000:
+        raise Hata("Boy 0 ile 20000 mm arasında olmalı.")
+    alan = (kod, ad, birim, bm, kritik, raf, sade(f"{kod} {ad} {raf}"), kod_duzelt(f.get("endeks")), int(boy) or None)
     with islem(db):
         var = db.execute("SELECT id, aktif FROM urun WHERE kod = ?", (kod,)).fetchone()
         if var and var["id"] != urun_id and var["aktif"]:
@@ -65,10 +69,10 @@ def urun_kaydet(db, f, urun_id=None):
             urun_id = var["id"]  # silinmiş ürün geri açılıyor
         if urun_id:
             db.execute("UPDATE urun SET kod=?, ad=?, birim=?, birim_miktar=?, kritik=?, raf=?, "
-                       "arama=?, aktif=1 WHERE id=?", (*alan, urun_id))
+                       "arama=?, endeks=?, boy=?, aktif=1 WHERE id=?", (*alan, urun_id))
         else:
-            urun_id = db.execute("INSERT INTO urun (kod, ad, birim, birim_miktar, kritik, raf, arama) "
-                                 "VALUES (?,?,?,?,?,?,?)", alan).lastrowid
+            urun_id = db.execute("INSERT INTO urun (kod, ad, birim, birim_miktar, kritik, raf, arama, endeks, boy) "
+                                 "VALUES (?,?,?,?,?,?,?,?,?)", alan).lastrowid
             ilk = sayi(f.get("mevcut"), "Mevcut stok", 0)
             if ilk < 0:
                 raise Hata("Mevcut stok eksi olamaz.")
@@ -91,22 +95,76 @@ def is_oku(db, is_id):
     return zengin(db, [i])[0] if i else None
 
 
+def eksikler(db):
+    """Stoğu açık işlere sırayla dağıtır (önce acil, sonra eski iş). {kalem_id: eksik adet}"""
+    sonuc, kalan = {}, {}
+    for k in db.execute(
+            "SELECT k.id, k.urun_id, k.adet, s.mevcut FROM is_kalem k JOIN is_emri i ON i.id = k.is_id "
+            "JOIN stok s ON s.id = k.urun_id WHERE i.durum IN ('bekliyor','uretimde') "
+            "AND s.kullanilabilir < 0 ORDER BY i.acil DESC, i.id, k.id"):
+        var = kalan.setdefault(k["urun_id"], max(k["mevcut"], 0))
+        eksik = round(max(k["adet"] - var, 0), 4)
+        kalan[k["urun_id"]] = max(var - k["adet"], 0)
+        if eksik:
+            sonuc[k["id"]] = eksik
+    return sonuc
+
+
+def tedarik_ac(db, urun_id, f):
+    miktar = sayi(f.get("miktar"), "Miktar")
+    if miktar <= 0:
+        raise Hata("Miktar sıfırdan büyük olmalı.")
+    beklenen = (f.get("beklenen") or "").strip()
+    if beklenen:
+        try:
+            datetime.strptime(beklenen, "%Y-%m-%d")
+        except ValueError:
+            raise Hata("Beklenen tarih geçerli değil.") from None
+    with islem(db):
+        if not db.execute("SELECT 1 FROM stok WHERE id = ?", (urun_id,)).fetchone():
+            raise Hata("Ürün bulunamadı.")
+        db.execute("INSERT INTO tedarik (urun_id, miktar, tedarikci, beklenen, olusturma) VALUES (?,?,?,?,?)",
+                   (urun_id, miktar, (f.get("tedarikci") or "").strip()[:80], beklenen, simdi()))
+
+
+def tedarik_geldi(db, tedarik_id, miktar):
+    miktar = sayi(miktar, "Gelen miktar")
+    if miktar <= 0:
+        raise Hata("Gelen miktar sıfırdan büyük olmalı.")
+    with islem(db):
+        t = db.execute("SELECT * FROM tedarik WHERE id = ? AND geldi IS NULL", (tedarik_id,)).fetchone()
+        if not t:
+            raise Hata("Bu sipariş zaten teslim alınmış veya silinmiş.")
+        hareket(db, t["urun_id"], miktar, "giris", " · ".join(filter(None, ("Tedarik", t["tedarikci"]))))
+        if miktar < t["miktar"]:  # kalanı yolda beklemeye devam eder
+            db.execute("UPDATE tedarik SET miktar = ROUND(miktar - ?, 4) WHERE id = ?", (miktar, tedarik_id))
+        else:
+            db.execute("UPDATE tedarik SET geldi = ? WHERE id = ?", (simdi(), tedarik_id))
+
+
 def zengin(db, satirlar):
     """İş emirlerine aşama, kalem ve ilerleme bilgilerini ekler."""
     isler = [dict(s) for s in satirlar]
     harita = {i["id"]: i for i in isler}
     for i in isler:
         i["asamalar"], i["kalemler"] = [], []
-    idler = list(harita)
+    idler, eksik = list(harita), eksikler(db) if isler else {}
     for b in range(0, len(idler), 500):
         grup = idler[b:b + 500]
         soru = ",".join("?" * len(grup))
         for a in db.execute(f"SELECT * FROM is_asama WHERE is_id IN ({soru}) ORDER BY sira", grup):
             harita[a["is_id"]]["asamalar"].append(dict(a))
         for k in db.execute(
-                "SELECT k.*, s.kullanilabilir, s.mevcut, s.raf FROM is_kalem k "
+                "SELECT k.*, s.kullanilabilir, s.mevcut, s.raf, s.boy AS urun_boy FROM is_kalem k "
                 f"LEFT JOIN stok s ON s.id = k.urun_id WHERE k.is_id IN ({soru}) ORDER BY k.id", grup):
-            harita[k["is_id"]]["kalemler"].append(dict(k))
+            k = dict(k)
+            k["eksik"] = eksik.get(k["id"], 0)
+            k["olculer"] = kesim.coz(k["kesim"])
+            if k["olculer"]:
+                k["plan"] = kesim.plan(k["olculer"], max(kesim.boy_mm(
+                    dict(boy=k["urun_boy"], birim=k["birim"], birim_miktar=k["birim_miktar"])),
+                    max(b for b, _ in k["olculer"])))
+            harita[k["is_id"]]["kalemler"].append(k)
     bugun = date.today().isoformat()
     for i in isler:
         n, k = len(i["asamalar"]), i["konum"]
@@ -114,7 +172,7 @@ def zengin(db, satirlar):
         i["acik"] = i["durum"] in ("bekliyor", "uretimde")
         i["yuzde"] = 100 if k > n else round(100 * max(k - 0.5, 0) / (n + 1))
         i["gecikti"] = bool(i["acik"] and i["termin"] and i["termin"] < bugun)
-        i["eksik"] = i["acik"] and any(x["urun_id"] and (x["kullanilabilir"] or 0) < 0 for x in i["kalemler"])
+        i["eksik"] = any(x["eksik"] for x in i["kalemler"])
         i["ileri_ad"] = None
         if i["durum"] != "iptal" and k < n + 2:
             i["ileri_ad"] = i["asamalar"][k]["ad"] if k < n else ("Hazır" if k == n else "Teslim et")
@@ -131,31 +189,45 @@ def _gecmis(db, is_id, metin):
     db.execute("INSERT INTO is_gecmis (is_id, zaman, metin) VALUES (?,?,?)", (is_id, simdi(), metin))
 
 
+KALEM = ("urun_id", "kalem_ad", "adet", "birim_miktar", "birim", "aciklama", "kesim")
+
+
+def kalem_formu(f):
+    alan = [f.getlist(a) for a in KALEM]
+    if len({len(a) for a in alan}) != 1:
+        raise Hata("Ürün satırları okunamadı, sayfayı yenileyin.")
+    return [dict(zip(KALEM, s)) for s in zip(*alan)]
+
+
 def _kalemler(db, f):
     sonuc = []
-    alanlar = [f.getlist(a) for a in ("urun_id", "kalem_ad", "adet", "aciklama")]
-    if len({len(a) for a in alanlar}) != 1:
-        raise Hata("Ürün satırları okunamadı, sayfayı yenileyin.")
-    for uid, ad, adet, aciklama in zip(*alanlar):
-        ad = " ".join(ad.split())
-        if not uid and not ad:
+    for k in kalem_formu(f):
+        ad = " ".join(k["kalem_ad"].split())
+        if not k["urun_id"] and not ad:
             continue
-        adet = sayi(adet, f"{ad} için adet")
+        adet = sayi(k["adet"], f"{ad} için adet")
         if adet <= 0:
             raise Hata(f"{ad} için adet sıfırdan büyük olmalı.")
         u = None
-        if uid:
-            u = db.execute("SELECT * FROM urun WHERE id = ?", (uid,)).fetchone()
+        if k["urun_id"]:
+            u = db.execute("SELECT * FROM urun WHERE id = ?", (k["urun_id"],)).fetchone()
             if not u:
                 raise Hata(f"{ad} stokta bulunamadı.")
-        sonuc.append((u["id"], u["kod"], u["ad"], adet, u["birim"], u["birim_miktar"], aciklama.strip())
-                     if u else (None, "", ad, adet, "ad", 1, aciklama.strip()))
+        bm = sayi(k["birim_miktar"], f"{ad} için birim/adet", u["birim_miktar"] if u else 1)
+        if bm <= 0:
+            raise Hata(f"{ad} için birim/adet sıfırdan büyük olmalı.")
+        olcu = kesim.coz(k["kesim"])
+        if olcu:
+            kesim.plan(olcu, kesim.boy_mm(u))  # boydan uzun parçayı yakala
+        sonuc.append((u["id"] if u else None, u["kod"] if u else "", ad or u["ad"], adet,
+                      k["birim"].strip()[:12] or (u["birim"] if u else "ad"), bm, k["aciklama"].strip(),
+                      kesim.yaz(olcu)))
     if not sonuc:
         raise Hata("En az bir ürün satırı ekleyin.")
     return sonuc
 
 
-def is_kaydet(db, f, is_id=None):
+def is_kaydet(db, f, is_id=None, teklif_id=None):
     musteri = " ".join((f.get("musteri") or "").split())
     if not musteri:
         raise Hata("Müşteri adı gerekli.")
@@ -193,8 +265,15 @@ def is_kaydet(db, f, is_id=None):
                 "INSERT INTO is_emri (musteri, yetkili, telefon, sorumlu, termin, acil, notlar, arama, no, "
                 "olusturma) VALUES (?,?,?,?,?,?,?,?,?,?)", (*alan, no, simdi())).lastrowid
             _gecmis(db, is_id, "İş emri açıldı")
-        db.executemany("INSERT INTO is_kalem (is_id, urun_id, kod, ad, adet, birim, birim_miktar, aciklama) "
-                       "VALUES (?,?,?,?,?,?,?,?)", [(is_id, *k) for k in kalemler])
+            if teklif_id:
+                t = db.execute("SELECT t.no, t.durum, i.durum AS is_durum, t.is_id FROM teklif t LEFT JOIN is_emri i "
+                               "ON i.id = t.is_id WHERE t.id = ?", (teklif_id,)).fetchone()
+                if not t or t["durum"] == "red" or (t["is_id"] and t["is_durum"] != "iptal"):
+                    raise Hata("Bu teklif için zaten iş emri açılmış ya da teklif olumsuz.")
+                db.execute("UPDATE teklif SET is_id = ?, durum = 'onay' WHERE id = ?", (is_id, teklif_id))
+                _gecmis(db, is_id, f"{t['no']} numaralı tekliften oluşturuldu")
+        db.executemany("INSERT INTO is_kalem (is_id, urun_id, kod, ad, adet, birim, birim_miktar, aciklama, "
+                       "kesim) VALUES (?,?,?,?,?,?,?,?,?)", [(is_id, *k) for k in kalemler])
         # Aşama planı yalnızca üretim başlamadan değişebilir
         if db.execute("SELECT konum FROM is_emri WHERE id = ?", (is_id,)).fetchone()[0] == 0:
             db.execute("DELETE FROM is_asama WHERE is_id = ?", (is_id,))

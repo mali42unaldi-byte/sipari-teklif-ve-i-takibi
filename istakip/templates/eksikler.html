@@ -1,0 +1,13 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}Eksikler{% endblock %}{% block canli %}data-canli{% endblock %}
+{% macro gizli() %}<input type="hidden" name="_csrf" value="{{ csrf }}">{% endmacro %}
+{% block icerik %}
+<header class="tepe"><div><h1>Eksikler</h1><p class="alt">Siparişi alınmış ama stokta bulunmayan ürünler. Mal gelince kendiliğinden listeden çıkar.</p></div><a class="dugme sade" href="{{ url_for('is_listesi', s='eksik') }}">Stok bekleyen işler</a></header>
+{% for u in urunler %}{% set lazim = [u.eksik - u.yolda, 0]|max %}
+<section class="kart eksik-kart"><div class="satir"><a class="ana" href="{{ url_for('urun_detay', urun_id=u.urun_id) }}"><b>{{ u.ad }}</b><span class="alt">{{ u.kod }} · depoda {{ u.mevcut|sayi }}{% if u.yolda %} · {{ u.yolda|sayi }} adet yolda{% endif %}</span></a><span class="miktar kirmizi"><b>{{ u.eksik|sayi }}</b><small>adet eksik</small></span></div>
+<ul>{% for i in u.isler %}<li><a href="{{ url_for('is_detay', is_id=i.id) }}">{{ i.musteri }}</a> <span class="alt">{{ i.no }}{% if i.termin %} · <span class="{{ 'kirmizi' if i.termin < bugun }}">{{ i.termin|tarih }}</span>{% endif %}</span>{% if i.acil %} <span class="etiket acil">Acil</span>{% endif %}<b>{{ i.eksik|sayi }}</b></li>{% endfor %}</ul>
+{% if lazim %}<form method="post" action="{{ url_for('tedarik_ac', urun_id=u.urun_id) }}" class="yan-yana">{{ gizli() }}<input name="miktar" value="{{ lazim|sayi }}" inputmode="decimal" aria-label="Sipariş adedi" class="kisa"><input name="tedarikci" placeholder="Tedarikçi" aria-label="Tedarikçi"><input type="date" name="beklenen" aria-label="Beklenen tarih"><button class="dugme">Sipariş verildi</button></form>{% else %}<p class="serit yesil">{{ ikon('tamam') }}Yeterli miktar sipariş edildi</p>{% endif %}</section>
+{% else %}<div class="kart bos">Stokta eksik olan sipariş yok.</div>{% endfor %}
+{% if yolda %}<h2>Tedarikçiden beklenenler</h2><ul class="kart liste">{% for t in yolda %}<li class="satir tedarik"><a class="ana" href="{{ url_for('urun_detay', urun_id=t.urun_id) }}"><b>{{ t.ad }}</b><span class="alt">{{ t.kod }}{% if t.tedarikci %} · {{ t.tedarikci }}{% endif %}{% if t.beklenen %} · <span class="{{ 'kirmizi' if t.beklenen < bugun }}">{{ t.beklenen|tarih }}</span>{% endif %}</span></a>
+<form method="post" action="{{ url_for('tedarik_islem', tedarik_id=t.id) }}" class="yan-yana">{{ gizli() }}<input name="miktar" value="{{ t.miktar|sayi }}" inputmode="decimal" aria-label="Gelen adet" class="kisa"><button class="dugme yesil">Geldi</button><button class="simge" name="is" value="sil" aria-label="Siparişi sil" data-onay="Bu tedarikçi siparişi silinsin mi?">{{ ikon('sil') }}</button></form></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

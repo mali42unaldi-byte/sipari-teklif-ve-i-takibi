@@ -1,12 +1,16 @@
 # İş Takip
 
-Stok ve iş emri takibi. Windows 10/11 (64 bit) bilgisayarda çalışır, tarayıcıdan kullanılır; telefon ve masaüstüne uyumludur.
+Sac, profil, boru satışı ve kesim-büküm işleri için teklif, stok ve iş emri takibi. Windows 10/11 (64 bit) bilgisayarda çalışır, tarayıcıdan kullanılır; telefon ve masaüstüne uyumludur.
 
+- **Teklif:** peşin / 30 / 60 / 90 / 120 gün fiyatı, tevkifat, iskonto, PDF ve fatura Excel'i; tek tıkla iş emrine dönüşür
+- **Fiyatlar:** dolar kuru, vade ve iskonto oranları, sac/lama/köşebent endeksleri, profil ve boru listesi
+- **Kesim ölçüleri:** `1500x2, 850x4` yazılır; kaç boy gerektiği hesaplanır
+- **Eksikler:** siparişi alınmış ama stokta olmayan ürünler ve tedarikçiden beklenenler
 - **Stok:** giriş, çıkış, sayım, raf ve hareket geçmişi
 - **Azalan stok uyarısı:** kritik seviyeye inen ürünler ekranda ve bildirim olarak çıkar
 - **İş emirleri:** liste, aşama panosu, atölye için tam ekran görünüm, yazdırılabilir form
 - **Aşamalar:** Bekliyor → sizin aşamalarınız → Hazır → Teslim edildi
-- **Excel'den aktarma:** ürünler, müşteriler, çalışanlar
+- **Excel'den aktarma:** ürünler, fiyatlar, müşteriler, çalışanlar
 - **GitHub'dan otomatik güncelleme**, günlük yedek
 
 ## Kurulum
@@ -33,6 +37,12 @@ Python'u ayrıca kurmanız gerekmez, kurulum kendisi indirir. İnternet bağlant
 ## Stok nasıl düşer?
 
 İş emri açılınca ürünler o iş için **ayrılır** ve kullanılabilir stok azalır. İş **Hazır** olunca depodan düşülür. Aşama geri alınırsa veya iş iptal edilirse stok geri gelir. Azalan stok uyarısı kullanılabilir miktara bakar.
+
+## Fiyat nasıl hesaplanır?
+
+- **Sac, lama, köşebent, NPU ve işçilikli parçalar:** `baz kod × çarpan + dolar fiyatı × kur + TL eki`. Her vade bir önceki vadenin fiyatına yüzde ekler.
+- **Profil ve borular (SP, SB, SDM):** TL liste fiyatından, seçilen vadenin iskontosu düşülür.
+- Birim fiyat kuruşa yukarı yuvarlanır. Kayıtlı teklifin fiyatı, kur değişse de siz güncellemeden değişmez.
 
 ## Yeni sürüm yayınlama
 

@@ -1,14 +1,16 @@
 """Excel içe/dışa aktarma. Sayfa adına değil, sütun başlıklarına bakar."""
+import re
 import warnings
 from io import BytesIO
 
 import openpyxl
 from openpyxl.styles import Font
 
+from . import fiyat
 from .db import Hata, islem, kod_duzelt, sade, sayi
 from .isler import musteri_ekle, sayim
 
-BASLIK = ["Stok Kodu", "Ürün Açıklaması", "Birim/Adet", "Birim", "Raf", "Mevcut Stok", "Kritik Seviye"]
+BASLIK = ["Stok Kodu", "Ürün Açıklaması", "Birim/Adet", "Birim", "Raf", "Mevcut Stok", "Kritik Seviye", "Fiyat Endeksi", "Boy (mm)"]
 
 
 def _metin(d):
@@ -30,17 +32,91 @@ def _tablo(satirlar, gerekli):
     return veri
 
 
-def ice_aktar(db, dosya):
+def _fiyat_oku(dosya):
+    """Fiyat kodlarını formülleriyle, iskonto/vade oranlarını ve liste fiyatlarını okur."""
+    sonuc = dict(kodlar={}, liste={}, oran=None, kur=None)
+    formullu = openpyxl.load_workbook(dosya, read_only=True)
+    degerli = openpyxl.load_workbook(dosya, read_only=True, data_only=True)
+    for sayfa in degerli.worksheets:
+        deger = [[c for c in s[:30]] for s in sayfa.iter_rows(values_only=True, max_row=1000)]
+        hucre = {}
+        for i, s in enumerate(deger):
+            for j, x in enumerate(s):
+                if isinstance(x, str):
+                    hucre.setdefault(sade(x), []).append((i, j))
+        al = lambda i, j: deger[i][j] if i < len(deger) and j < len(deger[i]) else None
+        sayi_mi = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+        for i, j in hucre.get("guncel dolar kuru", []):
+            if sayi_mi(al(i + 1, j)):
+                sonuc["kur"] = al(i + 1, j)
+        for i, j in hucre.get("iskonto ve vade listesi", []):
+            oran = [[al(i + a, j + 1 + b) for b in range(5)] for a in (1, 2, 3)]
+            oran[2][0] = 0  # Excel'de peşin sütunu 1 çarpanıdır
+            if all(sayi_mi(x) for s in oran for x in s):
+                sonuc["oran"] = dict(zip(("profil", "sdm", "vade"), oran))
+        for i, j in hucre.get("liste fiyati", []):
+            if sade(al(i, j - 1)) == "stok kodu":
+                for r in range(i + 1, len(deger)):
+                    if al(r, j - 1) not in (None, "") and sayi_mi(al(r, j)):
+                        sonuc["liste"][kod_duzelt(_metin(al(r, j - 1)))] = al(r, j)
+        if "fiyat kodu" in hucre:
+            i, j = hucre["fiyat kodu"][-1]  # üstteki giriş formu değil, asıl tablo
+            formul = [list(s[:30]) for s in formullu[sayfa.title].iter_rows(values_only=True, max_row=1000)]
+            satir_kod = {r: kod_duzelt(al(r, j)) for r in range(i + 1, len(deger)) if al(r, j)}
+            for r, kod in satir_kod.items():
+                if not sayi_mi(al(r, j + 2)):
+                    continue
+                f = str(formul[r][j + 2]).replace("$", "").replace(" ", "")
+                k = dict(ad=_metin(al(r, j + 1)) or kod, baz=None, carpan=1, dolar=0, tl=0)
+                kod_no = lambda no: satir_kod.get(int(no) - 1)
+                if (m := re.fullmatch(r"=\(\([A-Z]+(\d+)\*[A-Z]+\d+\)\+[A-Z]+\d+\)/[A-Z]+\d+", f)) and kod_no(m[1]):
+                    k.update(baz=kod_no(m[1]), tl=al(r, j + 3) or 0)
+                elif m := re.fullmatch(r"=([\d.]+)/[A-Z]+\d+", f):
+                    k["tl"] = float(m[1])
+                elif (m := re.fullmatch(r"=[A-Z]+(\d+)([*+])([\d.]+)", f)) and kod_no(m[1]):
+                    k.update(baz=kod_no(m[1]), **({"carpan": float(m[3])} if m[2] == "*" else {"dolar": float(m[3])}))
+                else:
+                    k["dolar"] = al(r, j + 2)
+                sonuc["kodlar"][kod] = k
+    # Teklif formunun başlığı, banka hesapları ve alt notları
+    if "NewOrder" in degerli.sheetnames:
+        h = [list(s[:16]) for s in degerli["NewOrder"].iter_rows(values_only=True, max_row=60)]
+        g = lambda i, j: str(h[i][j] or "").strip() if i < len(h) and j < len(h[i]) else ""
+        sonuc["metin"] = {
+            "unvan": " ".join(g(4, 9).split()),
+            "iletisim": "\n".join(" ".join(g(i, 11).split()) for i in range(1, 8) if g(i, 11)),
+            "teklif_not": "\n".join(g(i, 9).lstrip("• ") for i in range(40, 45) if g(i, 9).startswith("•")),
+            "banka": "\n".join(" · ".join(filter(None, (g(i, 14), g(i, 10)))) for i in range(48, 58)
+                               if re.match(r"TR\d\d", g(i, 10)))}
+    formullu.close()
+    degerli.close()
+    return sonuc
+
+
+def _fiyat_yaz(db, f):
+    if f["kur"]:
+        fiyat.kur_yaz(db, f["kur"])
+    if f["oran"]:
+        fiyat.oran_yaz(db, f["oran"])
+    for sira, (kod, k) in enumerate(f["kodlar"].items(), 1):
+        db.execute("INSERT OR REPLACE INTO fiyat_kod (kod, ad, baz, carpan, dolar, tl, sira) VALUES (?,?,?,?,?,?,?)",
+                   (kod, k["ad"], k["baz"], k["carpan"], k["dolar"], k["tl"], sira))
+    db.executemany("INSERT OR REPLACE INTO liste_fiyat (kod, fiyat) VALUES (?,?)", f["liste"].items())
+    return len(f["kodlar"]) + len(f["liste"])
+
+
+def ice_aktar(db, dosya, fiyat_al=False):
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             kitap = openpyxl.load_workbook(dosya, read_only=True, data_only=True)
             sayfalar = [[s[:30] for s in sayfa.iter_rows(values_only=True)] for sayfa in kitap.worksheets]
             kitap.close()
+            fiyatlar = _fiyat_oku(dosya)
     except Exception:
         raise Hata("Dosya okunamadı. .xlsx veya .xlsm uzantılı bir Excel dosyası seçin.") from None
 
-    ozet = dict(yeni_urun=0, guncel_urun=0, stok=0, yeni_musteri=0, personel=0, atlanan=0, cakisan=[])
+    ozet = dict(yeni_urun=0, guncel_urun=0, stok=0, yeni_musteri=0, personel=0, atlanan=0, cakisan=[], fiyat=0)
     gorulen = {}
     bulundu = False
     with islem(db):
@@ -73,6 +149,12 @@ def ice_aktar(db, dosya):
                     bulundu = True
                     ozet["personel"] += db.execute(
                         "INSERT OR IGNORE INTO personel (ad) VALUES (?)", (ad,)).rowcount
+        if fiyat_al and (fiyatlar["kodlar"] or fiyatlar["liste"]):
+            bulundu = True
+            ozet["fiyat"] = _fiyat_yaz(db, fiyatlar)
+        for anahtar, deger in fiyatlar.get("metin", {}).items():
+            if deger:  # programda yazılmış olanı ezme
+                db.execute("INSERT OR IGNORE INTO ayar VALUES (?,?)", (anahtar, deger))
         if not bulundu:
             raise Hata("Dosyada 'Stok Kodu / Ürün Açıklaması' veya 'Firma Adı-Ünvanı' başlıkları bulunamadı.")
     return ozet
@@ -92,16 +174,19 @@ def _urun(db, r, kod, ad, ozet):
     u = db.execute("SELECT * FROM urun WHERE kod = ?", (kod,)).fetchone()
     raf = _metin(r.get("raf")) or (u["raf"] if u else "")
     kritik = kritik if kritik is not None else (u["kritik"] if u else 0)
+    endeks = kod_duzelt(_metin(r.get("fiyat endeksi"))) or (u["endeks"] if u else "")
+    boy = al("boy (mm)")
+    boy = int(boy) if boy else (u["boy"] if u else None)
     if u:
         birim, bm = birim or u["birim"], bm if r.get("birim/adet") not in (None, "") else u["birim_miktar"]
-        db.execute("UPDATE urun SET ad=?, birim=?, birim_miktar=?, kritik=?, raf=?, arama=? WHERE id=?",
-                   (ad, birim, bm, kritik, raf, sade(f"{kod} {ad} {raf}"), u["id"]))
+        db.execute("UPDATE urun SET ad=?, birim=?, birim_miktar=?, kritik=?, raf=?, arama=?, endeks=?, boy=? "
+                   "WHERE id=?", (ad, birim, bm, kritik, raf, sade(f"{kod} {ad} {raf}"), endeks, boy, u["id"]))
         uid, eski = u["id"], u["mevcut"]
         ozet["guncel_urun"] += 1
     else:
-        uid = db.execute("INSERT INTO urun (kod, ad, birim, birim_miktar, kritik, raf, arama) "
-                         "VALUES (?,?,?,?,?,?,?)",
-                         (kod, ad, birim or "ad", bm, kritik, raf, sade(f"{kod} {ad} {raf}"))).lastrowid
+        uid = db.execute("INSERT INTO urun (kod, ad, birim, birim_miktar, kritik, raf, arama, endeks, boy) "
+                         "VALUES (?,?,?,?,?,?,?,?,?)",
+                         (kod, ad, birim or "ad", bm, kritik, raf, sade(f"{kod} {ad} {raf}"), endeks, boy)).lastrowid
         eski = 0
         ozet["yeni_urun"] += 1
     if stok is not None and stok != eski:
@@ -116,14 +201,31 @@ def disa_aktar(db):
     s.append(BASLIK)
     for h in s[1]:
         h.font = Font(bold=True)
-    for u in db.execute("SELECT kod, ad, birim_miktar, birim, raf, mevcut, kritik FROM stok ORDER BY kod"):
+    for u in db.execute("SELECT kod, ad, birim_miktar, birim, raf, mevcut, kritik, endeks, boy FROM stok ORDER BY kod"):
         s.append(list(u))
         for h in s[s.max_row]:
             if isinstance(h.value, str):
                 h.data_type = "s"  # '=' ile başlayan metin formül olmasın
-    for sutun, en in zip("ABCDEFG", (22, 46, 12, 8, 14, 14, 14)):
+    for sutun, en in zip("ABCDEFGHI", (22, 46, 12, 8, 14, 14, 14, 16, 10)):
         s.column_dimensions[sutun].width = en
     s.freeze_panes = "A2"
+    cikti = BytesIO()
+    kitap.save(cikti)
+    cikti.seek(0)
+    return cikti
+
+
+def fatura(teklif):
+    """Muhasebe programına aktarılan tablo; kod dönüşümü eski Excel'deki 'Sayfa2' ile aynıdır."""
+    kitap = openpyxl.Workbook()
+    s = kitap.active
+    s.append(["STOK KODU", "STOK ADI", "MİKTAR", "Birim Fiyat (TL)", "KDV (%)", "Tevkifat kodu"])
+    for k in teklif["kalemler"]:
+        kod = {"SL": "DL", "SU": "DN", "SK": "DK", "SY": "DY"}.get(k["kod"][:2], k["kod"][1:])
+        s.append([kod, k["ad"], float(fiyat.d(k["adet"]) * fiyat.d(k["birim_miktar"])), k["birim_fiyat"], 20,
+                  627 if teklif["tevkifat"] and k["tevkifatli"] else None])
+        for h in s[s.max_row][:2]:
+            h.data_type = "s"
     cikti = BytesIO()
     kitap.save(cikti)
     cikti.seek(0)
