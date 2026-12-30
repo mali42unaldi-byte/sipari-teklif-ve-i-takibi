@@ -31,7 +31,7 @@
 <div>
   <section><h2>Güncelleme</h2><div class="kart form">
     <p><b>Sürüm {{ surum }}</b>{% if g.yeni and g.yeni != surum %} <span class="etiket hazir">{{ g.yeni }} hazır</span>{% endif %}<br><span class="alt">{% if g.son_kontrol %}Son kontrol: {{ g.son_kontrol|tarih }}{% else %}Henüz kontrol edilmedi{% endif %}</span></p>
-    {% if g.hata %}<p class="kirmizi">{{ g.hata }}</p>{% endif %}
+    {% if g.hata %}<p class="kirmizi">{{ g.hata }}</p>{% elif g.atla and g.atla != surum %}<p class="kirmizi">{{ g.atla }} kurulamadı, önceki sürüme dönüldü.</p>{% endif %}
     <form method="post" action="{{ url_for('ayar_guncelleme') }}" class="dugmeler">{{ gizli() }}
       {% if g.yeni and g.yeni != surum and kurulu %}<button class="dugme" name="is" value="kur" data-onay="Program {{ g.yeni }} sürümüne güncellenip yeniden başlasın mı?">Şimdi güncelle</button>{% endif %}
       <button class="dugme sade" name="is" value="kontrol">Denetle</button></form>

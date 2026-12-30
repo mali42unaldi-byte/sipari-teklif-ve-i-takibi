@@ -156,14 +156,21 @@ def guncelle():
         print("  " + (guncelleme.durum().get("hata") or "Program güncel."))
         return 1 if guncelleme.durum().get("hata") else 0
     print(f"  Yeni sürüm {yeni} kuruluyor...")
+    guncelleme.durum_yaz(atla=None)  # elle istenince daha önce açılmayan sürüm de yeniden denenir
     iste("guncelle")
+    # "hata" kaydını yeniden açılan sunucunun kontrolü silebilir; başarısızlığı "atla" kesin gösterir.
     # GitHub'ın numara önbelleği geç kalabilir; inen paket "yeni"den de yeni olabilir
     bitti = lambda: ayar.surum() != eski and saglik() == ayar.surum()
-    bekle(lambda: guncelleme.durum().get("hata") or bitti(), 600)
-    if not guncelleme.durum().get("hata") and bitti():
+
+    def hata():
+        d = guncelleme.durum()
+        return f"{d['atla']} kurulamadı, önceki sürüme dönüldü" if d.get("atla") else d.get("hata")
+    bekle(lambda: hata() or bitti(), 600)
+    sorun = hata()
+    if not sorun and bitti():
         print(f"  Güncelleme tamamlandı: {ayar.surum()}")
         return 0
-    print("  Olmadı: " + (guncelleme.durum().get("hata") or "zaman aşımı"))
+    print("  Olmadı: " + (sorun or "zaman aşımı"))
     return 1
 
 

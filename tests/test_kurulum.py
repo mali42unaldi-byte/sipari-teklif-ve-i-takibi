@@ -111,6 +111,10 @@ def test_yasam_dongusu(kurulum):
     r = k.komut("guncelle")
     assert r.returncode == 1 and "önceki sürüme dönüldü" in r.stdout
     assert bekle(lambda: k.surum() == "90.0.0")
+    # sunucunun açılıştaki kontrolü "hata"yı siler, geri dönüş bilgisi yine de kalmalı
+    durum = lambda: json.loads((k.hedef / "veri" / "guncelleme.json").read_text(encoding="utf-8"))
+    assert bekle(lambda: not durum()["hata"], 15)
+    assert durum()["atla"] == "91.0.0"
     assert (k.hedef / "veri" / "benim.txt").read_text() == "dokunma"
 
     assert k.komut("durdur").returncode == 0
