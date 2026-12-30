@@ -7,12 +7,13 @@
 <div>
   <section id="excel"><h2>Excel'den aktar</h2>
     <form method="post" action="{{ url_for('ayar_excel') }}" enctype="multipart/form-data" class="kart form">{{ gizli() }}
+      {% if excel_oto[2] %}<p class="serit yesil">{{ ikon('tamam') }}<span>{{ excel_oto[2] }}</span></p>{% endif %}
       <p class="ipucu">Fiyat teklifi dosyanızdan ürünleri, müşterileri ve çalışanları alır. Tekrar aktarmak güvenlidir, kayıtlar çoğalmaz.</p>
       <input type="file" name="dosya" accept=".xlsx,.xlsm" required aria-label="Excel dosyası">
       <p class="ipucu">Toplu stok girişi için <a href="{{ url_for('stok_excel') }}">stok listesini indirin</a>, “Mevcut Stok” ve “Kritik Seviye” sütunlarını doldurup buradan geri yükleyin. Mevcut Stok sütunu sayım olarak işlenir; boş hücreler değişmez.</p>
       <label class="anahtar"><span>Fiyatları ve dolar kurunu da al</span><input type="checkbox" name="fiyat" value="1" {% if not fiyat_var %}checked{% endif %}></label>
       {% if fiyat_var %}<p class="ipucu">Açarsanız programda değiştirdiğiniz fiyatların yerine Excel’dekiler yazılır.</p>{% endif %}
-      <button class="dugme">Aktar</button><p class="ipucu">Kayıtlı müşteri: {{ musteri_sayisi }}</p></form></section>
+      <button class="dugme">Aktar</button><p class="ipucu"><a href="/musteriler">Müşteri kartı: {{ musteri_sayisi }}</a></p></form></section>
   <section><h2>Genel</h2>
     <form method="post" action="{{ url_for('ayar_genel') }}" class="kart form">{{ gizli() }}
       <label>Firma adı<input name="firma" value="{{ firma_ad }}" placeholder="İş Takip" maxlength="60"></label>

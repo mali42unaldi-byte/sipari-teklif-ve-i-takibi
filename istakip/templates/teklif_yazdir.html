@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><title>{{ t.musteri }} - {{ t.no }}</title>
-<style>@page{size:A4;margin:12mm}body{font:12px/1.45 "Segoe UI",system-ui,sans-serif;color:#111;margin:24px auto;max-width:186mm}@media print{body{margin:0}button{display:none}}
+<style>@page{size:A4;margin:12mm}body{font:12px/1.45 "Segoe UI",system-ui,sans-serif;color:#111;margin:24px auto;max-width:186mm}@media print{body{margin:0}nav{display:none}}
 header{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:12px}header img{max-width:210px;max-height:85px}header h1{font-size:18px;margin:4px 0 0}header div:last-child{text-align:right;white-space:pre-line}
 .ust{display:flex;justify-content:space-between;gap:30px;margin:14px 0}.ust h2{font-size:16px;margin:0 0 3px}dl{display:grid;grid-template-columns:max-content max-content;gap:2px 14px;margin:0}dt{color:#555}dd{margin:0;font-weight:600}
 table{width:100%;border-collapse:collapse}tr{break-inside:avoid}th,td{border-bottom:1px solid #bbb;padding:6px 7px;text-align:right;white-space:nowrap}th{background:#f0f0f0}th:first-child,td:first-child{text-align:left;white-space:normal}small{display:block;color:#555}
 .alt{display:flex;justify-content:space-between;gap:30px;margin-top:12px;break-inside:avoid}.alt ul{margin:0;padding-left:16px;color:#444}.alt table{width:270px}.genel td{font-size:15px;font-weight:700;border-top:2px solid #111;border-bottom:0}
 .not{white-space:pre-wrap;margin-top:12px}.imza{display:flex;justify-content:space-around;margin:34px 0 70px;break-inside:avoid}.banka{border-top:1px solid #bbb;padding-top:8px;white-space:pre-line;font-size:11.500px}</style></head>
-<body><button onclick="print()">Yazdır / PDF olarak kaydet</button>
+<body><nav><button onclick="print()">Yazdır / PDF olarak kaydet</button> <a href="{{ url_for('teklif_detay', tid=t.id) }}">Teklife dön</a></nav>{% if request.args.oto %}<script>addEventListener("load", () => print())</script>{% endif %}
 <header><div>{% if logo %}<img src="{{ url_for('logo') }}" alt="">{% endif %}<h1>{{ metin.unvan or firma }}</h1></div><div>{{ metin.iletisim }}</div></header>
 <div class="ust"><div><small>Müşteri</small><h2>{{ t.musteri }}</h2>{{ t.adres }}<br>{{ t.telefon }}</div>
 <dl><dt>Teklif no</dt><dd>{{ t.no }}</dd><dt>Tarih</dt><dd>{{ t.tarih|tarih(true) }}</dd><dt>Teklif opsiyonu</dt><dd>{{ t.opsiyon|tarih(true) }}</dd><dt>Ödeme şekli</dt><dd>{{ odeme[t.odeme] }}</dd>{% if t.hazirlayan %}<dt>Teklifi veren</dt><dd>{{ t.hazirlayan }}</dd>{% endif %}{% if t.yetkili %}<dt>İlgili kişi</dt><dd>{{ t.yetkili }}</dd>{% endif %}</dl></div>

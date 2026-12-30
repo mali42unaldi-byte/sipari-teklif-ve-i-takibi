@@ -7,6 +7,7 @@ import secrets
 import sqlite3
 import threading
 import time
+from contextlib import closing
 from datetime import date, datetime, timedelta
 
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, send_file,
@@ -14,7 +15,7 @@ from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, r
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import __version__, ayar, excel, fiyat, guncelleme, isler, kesim, teklif
-from .db import Hata, baglan, bicim, hazirla, islem, sade, sayi, yedekle
+from .db import Hata, baglan, bicim, hazirla, islem, kod_duzelt, sade, sayi, yedekle
 
 app = Flask(__name__)
 ACILIS = secrets.token_hex(4)
@@ -207,7 +208,8 @@ def panel():
         hazir=isler.listele(db(), "durum = 'hazir'", sinir=8),
         azalan=db().execute("SELECT * FROM stok WHERE azalan ORDER BY kullanilabilir - kritik, kod LIMIT 8")
         .fetchall(),
-        urun_var=db().execute("SELECT 1 FROM urun LIMIT 1").fetchone())
+        excel_oto=_ayar("excel_oto").partition("|"),
+        urun_var=db().execute("SELECT 1 FROM fiyat_kod LIMIT 1").fetchone())
 
 
 @app.get("/ekran")
@@ -440,8 +442,8 @@ def stok_excel():
 
 def _ara(tablo, alanlar, sinir=12):
     kelimeler = sade(request.args.get("q", "")).split()[:6]
-    if not kelimeler:
-        return []
+    if not kelimeler:  # boş kutuya tıklanınca Excel'deki gibi liste açılsın
+        return [dict(r) for r in db().execute(f"SELECT {alanlar} FROM {tablo} ORDER BY arama LIMIT 50")]
     kosul = " AND ".join(["instr(arama, ?)"] * len(kelimeler))
     return [dict(r) for r in db().execute(
         f"SELECT {alanlar} FROM {tablo} WHERE {kosul} ORDER BY instr(arama, ?), arama LIMIT {sinir}",
@@ -450,14 +452,54 @@ def _ara(tablo, alanlar, sinir=12):
 
 @app.get("/api/urunler")
 def api_urunler():
-    f = fiyat.Fiyatlar(db())
-    return jsonify([{**r, "fiyatlar": f.hepsi(r.pop("endeks")), "boy_mm": kesim.boy_mm(r)} for r in _ara(
+    f, aranan = fiyat.Fiyatlar(db()), kod_duzelt(request.args.get("q", ""))
+    return jsonify([{**r, "tam": r["kod"] == aranan, "fiyatlar": f.hepsi(r.pop("endeks")), "boy_mm": kesim.boy_mm(r)} for r in _ara(
         "stok", "id, kod, ad, kullanilabilir, birim, birim_miktar, boy, endeks")])
 
 
 @app.get("/api/musteriler")
 def api_musteriler():
     return jsonify(_ara("musteri", "ad, yetkili, telefon, adres"))
+
+
+# ---------- müşteriler ----------
+@app.get("/musteriler")
+def musteri_listesi():
+    q = request.args.get("q", "").strip()
+    sayfa = max(1, min(request.args.get("p", 1, type=int), 10 ** 6))
+    p = sade(q).split()
+    k = " AND ".join(["instr(arama || ' ' || telefon, ?)"] * len(p)) or "1"
+    toplam = db().execute(f"SELECT COUNT(*) FROM musteri WHERE {k}", p).fetchone()[0]
+    return render_template(
+        "musteriler.html", q=q, sayfa=sayfa, toplam=toplam, sayfa_sayisi=max(1, -(-toplam // SAYFA)),
+        musteriler=db().execute(f"SELECT * FROM musteri WHERE {k} ORDER BY arama LIMIT ? OFFSET ?",
+                                (*p, SAYFA, (sayfa - 1) * SAYFA)).fetchall())
+
+
+@app.route("/musteriler/yeni", methods=["GET", "POST"])
+@app.route("/musteriler/<int:mid>", methods=["GET", "POST"])
+def musteri_kart(mid=None):
+    m = (db().execute("SELECT * FROM musteri WHERE id = ?", (mid,)).fetchone() or abort(404)) if mid else None
+    kart = m
+    if request.method == "POST":
+        try:
+            yeni = isler.musteri_kaydet(db(), request.form, mid)
+            flash("Müşteri kartı kaydedildi.", "tamam")
+            return redirect(url_for("musteri_kart", mid=yeni))
+        except Hata as e:
+            flash(str(e), "hata")
+            kart = request.form
+    al = lambda tablo: isler.musteri_kayitlari(db(), tablo, m["ad"])[:50] if m else []
+    return render_template("musteri_kart.html", m=kart, mid=mid, baslik=m["ad"] if m else "Yeni müşteri",
+                           teklifler=al("teklif"), isler=al("is_emri"), durumlar=teklif.DURUM)
+
+
+@app.post("/musteriler/<int:mid>/sil")
+def musteri_sil(mid):
+    with islem(db()) as d:
+        d.execute("DELETE FROM musteri WHERE id = ?", (mid,))
+    flash("Müşteri kartı silindi. Teklifleri ve iş emirleri duruyor.", "tamam")
+    return redirect(url_for("musteri_listesi"))
 
 
 # ---------- ayarlar ----------
@@ -471,7 +513,7 @@ def ayarlar():
         asama_metin="\n".join(a[0] for a in db().execute("SELECT ad FROM asama ORDER BY sira")),
         personel_metin="\n".join(a[0] for a in db().execute("SELECT ad FROM personel ORDER BY ad")),
         metin={a: _ayar(a) for a in ("unvan", "iletisim", "banka", "teklif_not")}, logo=LOGO.exists(),
-        fiyat_var=db().execute("SELECT 1 FROM fiyat_kod LIMIT 1").fetchone(),
+        excel_oto=_ayar("excel_oto").partition("|"), fiyat_var=db().execute("SELECT 1 FROM fiyat_kod LIMIT 1").fetchone(),
         musteri_sayisi=db().execute("SELECT COUNT(*) FROM musteri").fetchone()[0])
 
 
@@ -601,8 +643,9 @@ def teklif_listesi():
 def _teklif_form(t, baslik, tid=None):
     f = fiyat.Fiyatlar(db())
     for k in t["kalemler"]:
-        u = db().execute("SELECT endeks FROM urun WHERE id = ?", (k["urun_id"] or 0,)).fetchone()
+        u = db().execute("SELECT kod, endeks FROM urun WHERE id = ?", (k["urun_id"] or 0,)).fetchone()
         k["fiyatlar"] = f.hepsi(u["endeks"]) if u else []
+        k["kod"] = u["kod"] if u else k.get("kod_giris", "")
     return render_template("teklif_form.html", t=t, baslik=baslik, tid=tid, odeme=fiyat.ODEME, kur=float(f.kur),
                            personel=_form_verisi()["personel"])
 
@@ -615,15 +658,24 @@ def _teklif_formdan(f):
                          for k in teklif.kalem_formu(f)]}
 
 
+def _teklif_kaydedildi(tid):
+    if request.form.get("sonra") == "yazdir":
+        return redirect(url_for("teklif_yazdir", tid=tid, oto=1))
+    flash("Teklif kaydedildi.", "tamam")
+    return redirect(url_for("teklif_detay", tid=tid))
+
+
 @app.route("/teklif/yeni", methods=["GET", "POST"])
 def teklif_yeni():
     t = dict(opsiyon=teklif.yeni_opsiyon(), odeme=0, tevkifat=0, kalemler=[], hazirlayan=session.get("hazirlayan", ""))
+    m = db().execute("SELECT * FROM musteri WHERE id = ?", (request.args.get("musteri", 0, int),)).fetchone()
+    if m:  # müşteri kartından gelindi
+        t.update(musteri=m["ad"], **{a: m[a] for a in ("adres", "yetkili", "telefon")})
     if request.method == "POST":
         try:
             tid = teklif.kaydet(db(), request.form)
             session["hazirlayan"] = request.form.get("hazirlayan", "")[:60]
-            flash("Teklif kaydedildi.", "tamam")
-            return redirect(url_for("teklif_detay", tid=tid))
+            return _teklif_kaydedildi(tid)
         except Hata as e:
             flash(str(e), "hata")
             t = _teklif_formdan(request.form)
@@ -641,8 +693,7 @@ def teklif_duzenle(tid):
     if request.method == "POST":
         try:
             teklif.kaydet(db(), request.form, tid)
-            flash("Teklif kaydedildi.", "tamam")
-            return redirect(url_for("teklif_detay", tid=tid))
+            return _teklif_kaydedildi(tid)
         except Hata as e:
             flash(str(e), "hata")
             t = _teklif_formdan(request.form)
@@ -738,7 +789,6 @@ def fiyat_kod():
 
 @app.post("/fiyatlar/liste")
 def fiyat_liste():
-    from .db import kod_duzelt
     kod, tutar = kod_duzelt(request.form.get("kod")), sayi(request.form.get("fiyat"), "Liste fiyatı")
     if kod[:2] not in ("SP", "SB") and not kod.startswith("SDM"):
         raise Hata("Liste kodu SP, SB veya SDM ile başlamalı.")
@@ -812,9 +862,16 @@ def manifest():
 
 
 def arka_plan():
-    """Günlük yedek ve güncelleme kontrolü; gece 02-05 arası otomatik güncelleme."""
+    """Excel'den ilk kart açılışı, günlük yedek ve güncelleme kontrolü; gece 02-05 arası otomatik güncelleme."""
+    global _sayac
     son_kontrol = 0.0
     while True:
+        try:
+            with closing(baglan()) as d:
+                if excel.otomatik(d):
+                    _sayac += 1  # açık sayfalar yenilensin
+        except Exception:
+            app.logger.exception("Excel kendiliğinden aktarılamadı")
         try:
             yedekle()
         except (OSError, sqlite3.Error) as e:

@@ -117,20 +117,25 @@ const mesgulForm = () => $$('[data-koru] input:not([type=hidden]), [data-koru] t
 /* ---------- ürün / müşteri önerileri ---------- */
 let oneri = null;  // {girdi, kutu, veri, secili}
 function oneriKapat() { if (oneri) { oneri.kutu.remove(); oneri = null; } }
+function urunKoy(satir, v) {
+  const kod = $('[name=kod_giris]', satir), adet = $('[name=adet]', satir);
+  if (kod) kod.value = v.kod;
+  $('[name=kalem_ad]', satir).value = v.ad;
+  $('[name=urun_id]', satir).value = v.id;
+  $('[name=birim_miktar]', satir).value = trYaz(v.birim_miktar);
+  $('[name=birim]', satir).value = v.birim;
+  satir.dataset.fiyatlar = JSON.stringify(v.fiyatlar);
+  if (!adet.value) adet.value = '1';
+  if (satir.matches('.teklif-kalem')) { elleYap(satir, false); fiyatKoy(satir); }
+  kesimBak(satir);
+  $('.stok-bilgi', satir).textContent = `${kod ? '' : v.kod + ' · '}kullanılabilir: ${v.kullanilabilir.toLocaleString('tr-TR')}`;
+  adet.focus();
+  adet.select();
+}
 function oneriSec(i) {
   const { girdi, veri } = oneri, v = veri[i];
-  if (girdi.dataset.oner === 'urunler') {
-    const satir = girdi.closest('.kalem');
-    girdi.value = v.ad;
-    $('[name=urun_id]', satir).value = v.id;
-    $('[name=birim_miktar]', satir).value = trYaz(v.birim_miktar);
-    $('[name=birim]', satir).value = v.birim;
-    satir.dataset.fiyatlar = JSON.stringify(v.fiyatlar);
-    if (satir.matches('.teklif-kalem')) { elleYap(satir, false); fiyatKoy(satir); }
-    kesimBak(satir);
-    $('.stok-bilgi', satir).textContent = `${v.kod} · kullanılabilir: ${v.kullanilabilir.toLocaleString('tr-TR')}`;
-    $('[name=adet]', satir).focus();
-  } else {
+  if (girdi.dataset.oner === 'urunler') urunKoy(girdi.closest('.kalem'), v);
+  else {
     girdi.value = v.ad;
     for (const a of ['yetkili', 'telefon', 'adres']) { const h = girdi.form.elements[a]; if (h) h.value = v[a]; }
   }
@@ -141,50 +146,91 @@ function oneriIsaretle(i) {
   [...oneri.kutu.children].forEach((c, j) => { c.setAttribute('aria-selected', j === i); if (j === i) c.scrollIntoView({ block: 'nearest' }); });
 }
 let bekleyen, sira = 0;
+/* Sunucudan arar; bu arada yeni bir arama başladıysa null döner */
+async function oneriAra(g) {
+  clearTimeout(bekleyen);
+  const no = ++sira;
+  try {
+    const veri = await (await fetch(`/api/${g.dataset.oner}?q=${encodeURIComponent(g.value)}`)).json();
+    return no === sira && document.activeElement === g && Array.isArray(veri) ? veri : null;
+  } catch { return null; }
+}
+function oneriGoster(g, veri) {
+  oneriKapat();
+  if (!veri || !veri.length) return;
+  const kutu = document.createElement('div');
+  kutu.className = 'oneriler';
+  kutu.setAttribute('role', 'listbox');
+  veri.forEach((v, i) => {
+    const d = document.createElement('div'), s = document.createElement('small');
+    d.setAttribute('role', 'option');
+    d.append(v.ad);
+    s.textContent = g.dataset.oner === 'urunler' ? `${v.kod} · kullanılabilir ${v.kullanilabilir.toLocaleString('tr-TR')}` : [v.yetkili, v.adres].filter(Boolean).join(' · ');
+    d.append(s);
+    d.onmousedown = ev => { ev.preventDefault(); oneriSec(i); };
+    // etiket içindeki tıklama girdiyi yeniden odaklamasın
+    d.onclick = ev => ev.preventDefault();
+    kutu.append(d);
+  });
+  g.closest('.oner').append(kutu);
+  oneri = { girdi: g, kutu, veri, secili: -1 };
+}
+const oneriAc = async g => oneriGoster(g, await oneriAra(g));
 document.addEventListener('input', e => {
   const g = e.target;
   if (!g.dataset.oner) return;
   if (g.dataset.oner === 'urunler') {
     const s = g.closest('.kalem');
     if ($('[name=urun_id]', s).value) {  // seçili ürün bırakıldı: onun ölçü ve fiyatı da gitsin
-      for (const a of ['urun_id', 'birim_miktar', 'birim', 'birim_fiyat']) { const h = $(`[name=${a}]`, s); if (h) h.value = ''; }
+      for (const a of ['urun_id', 'birim_miktar', 'birim', 'birim_fiyat', 'kod_giris', 'kalem_ad']) { const h = $(`[name=${a}]`, s); if (h && h !== g) h.value = ''; }
       s.dataset.fiyatlar = '[]';
     }
-    $('.stok-bilgi', s).textContent = g.value.trim() ? 'Listeden seçilmezse stoktan düşülmez' : '';
+    $('.stok-bilgi', s).textContent = g.name === 'kalem_ad' && g.value.trim() ? 'Listeden seçilmezse stoktan düşülmez' : '';
   }
   clearTimeout(bekleyen);
-  const no = ++sira;
-  bekleyen = setTimeout(async () => {
-    let veri = [];
-    try { veri = g.value.trim() ? await (await fetch(`/api/${g.dataset.oner}?q=${encodeURIComponent(g.value)}`)).json() : []; } catch { return; }
-    if (no !== sira || document.activeElement !== g) return;
-    oneriKapat();
-    if (!Array.isArray(veri) || !veri.length) return;
-    const kutu = document.createElement('div');
-    kutu.className = 'oneriler';
-    kutu.setAttribute('role', 'listbox');
-    veri.forEach((v, i) => {
-      const d = document.createElement('div'), s = document.createElement('small');
-      d.setAttribute('role', 'option');
-      d.append(v.ad);
-      s.textContent = g.dataset.oner === 'urunler' ? `${v.kod} · kullanılabilir ${v.kullanilabilir.toLocaleString('tr-TR')}` : [v.yetkili, v.adres].filter(Boolean).join(' · ');
-      d.append(s);
-      d.onmousedown = ev => { ev.preventDefault(); oneriSec(i); };
-      // etiket içindeki tıklama girdiyi yeniden odaklamasın
-      d.onclick = ev => ev.preventDefault();
-      kutu.append(d);
-    });
-    g.closest('.oner').append(kutu);
-    oneri = { girdi: g, kutu, veri, secili: -1 };
-  }, 160);
+  ++sira;
+  if (!g.value.trim()) return oneriKapat();
+  bekleyen = setTimeout(() => oneriAc(g), 160);
 });
+/* Boş kutuya tıklayınca Excel'deki gibi liste açılır */
+document.addEventListener('click', e => { if (e.target.dataset && e.target.dataset.oner && !e.target.value && !oneri) oneriAc(e.target); });
+/* Enter: yazılan kod tam tutuyorsa ya da tek ürün çıkıyorsa beklemeden seçer */
+async function urunEnter(g) {
+  const satir = g.closest('.kalem');
+  if (!g.value.trim()) return;
+  if ($('[name=urun_id]', satir).value) return $('[name=adet]', satir).focus();
+  const veri = await oneriAra(g);
+  if (!veri) return;
+  const v = veri.find(x => x.tam) || (veri.length === 1 ? veri[0] : null);
+  if (v) { oneriKapat(); return urunKoy(satir, v); }
+  oneriGoster(g, veri);
+  if (veri.length) oneriIsaretle(0);
+  else if (g.name === 'kod_giris') $('.stok-bilgi', satir).textContent = 'Bu kodla ürün bulunamadı';
+}
+function sonrakiAlan(g) {
+  const alanlar = $$('input:not([type=hidden]):not([type=radio]), select', g.closest('section')).filter(x => x.offsetParent);
+  const s = alanlar[alanlar.indexOf(g) + 1] || $('#kalemler input');
+  if (s) s.focus();
+}
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.matches('.kalem input, [data-oner]')) e.preventDefault();  // yarım form gönderilmesin
-  if (!oneri || e.target !== oneri.girdi) return;
+  const g = e.target, enter = e.key === 'Enter' && !e.isComposing;
+  if (enter && g.matches('.kalem input, .kalem select, [data-oner], #teklif-form section input, #teklif-form section select')) {
+    e.preventDefault();  // yarım form gönderilmesin
+    if (oneri && g === oneri.girdi && oneri.secili >= 0) {
+      const musteri = g.dataset.oner === 'musteriler';
+      oneriSec(oneri.secili);
+      if (musteri) sonrakiAlan(g);
+    } else if (g.dataset.oner === 'urunler') urunEnter(g);
+    else if (g.dataset.oner) { if (oneri && g === oneri.girdi) oneriSec(0); sonrakiAlan(g); }
+    else if (g.closest('.kalem')) altSatir(g.closest('.kalem'));
+    else if (g.id !== 'iskonto') sonrakiAlan(g);
+    return;
+  }
+  if (!g.dataset || !g.dataset.oner) return;
+  if (!oneri || g !== oneri.girdi) { if (e.key === 'ArrowDown') { e.preventDefault(); oneriAc(g); } return; }
   const n = oneri.veri.length;
   if (e.key === 'ArrowDown') { e.preventDefault(); oneriIsaretle((oneri.secili + 1) % n); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); oneriIsaretle((oneri.secili - 1 + n) % n); }
-  else if (e.key === 'Enter') oneriSec(Math.max(0, oneri.secili));
   else if (e.key === 'Escape') oneriKapat();
 });
 document.addEventListener('focusout', e => { if (oneri && e.target === oneri.girdi) oneriKapat(); });
@@ -274,6 +320,10 @@ document.addEventListener('input', e => { if (e.target.matches('[data-degisen]')
 
 /* ---------- iş emri satırları ---------- */
 const kalemler = $('#kalemler');
+function altSatir(satir) {
+  if (satir.nextElementSibling) $('input', satir.nextElementSibling).focus();
+  else $('#kalem-ekle').click();
+}
 if (kalemler) {
   $('#kalem-ekle').onclick = () => {
     kalemler.append($('#kalem-sablon').content.cloneNode(true));

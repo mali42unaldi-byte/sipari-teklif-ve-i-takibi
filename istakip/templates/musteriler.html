@@ -1,0 +1,12 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}Müşteriler{% endblock %}{% block canli %}data-canli{% endblock %}
+{% block icerik %}
+<header class="tepe"><h1>Müşteriler</h1><a class="dugme" href="{{ url_for('musteri_kart') }}">{{ ikon('arti') }}Müşteri</a></header>
+<div class="arac"><form class="ara" role="search">{{ ikon('ara') }}<input type="search" name="q" value="{{ q }}" placeholder="Firma, yetkili veya telefon" aria-label="Müşteri ara"></form></div>
+<ul class="kart liste">{% for m in musteriler %}<li class="satir"><a class="ana" href="{{ url_for('musteri_kart', mid=m.id) }}"><b>{{ m.ad }}</b><span class="alt">{{ [m.yetkili, m.telefon, m.adres]|select|join(' · ') }}</span></a>
+  <a class="dugme sade kucuk" href="{{ url_for('teklif_yeni', musteri=m.id) }}">Teklif</a></li>{% else %}<li class="bos">{{ 'Aramanızla eşleşen müşteri yok.' if q else 'Henüz müşteri kartı yok.' }}</li>{% endfor %}</ul>
+{% if sayfa_sayisi > 1 %}<nav class="sayfalar" aria-label="Sayfalar">
+  {% if sayfa > 1 %}<a class="dugme sade" href="{{ url_for('musteri_listesi', q=q or None, p=sayfa-1) }}">Önceki</a>{% endif %}
+  <span>{{ sayfa }} / {{ sayfa_sayisi }} · {{ toplam }} müşteri</span>
+  {% if sayfa < sayfa_sayisi %}<a class="dugme sade" href="{{ url_for('musteri_listesi', q=q or None, p=sayfa+1) }}">Sonraki</a>{% endif %}</nav>{% endif %}
+{% endblock %}

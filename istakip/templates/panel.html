@@ -10,10 +10,11 @@
   <a href="/stok?s=azalan" class="kutu"><span>Azalan stok</span><b class="{{ 'turuncu' if sayilar.azalan }}">{{ sayilar.azalan }}</b></a>
   <a href="/eksikler" class="kutu"><span>Stokta olmayan</span><b class="{{ 'kirmizi' if sayilar.eksik }}">{{ sayilar.eksik }}</b></a>
 </section>
+{% if excel_oto[0][:10] == bugun %}<p class="serit yesil">{{ ikon('tamam') }}<span>{{ excel_oto[2] }}</span></p>{% endif %}
 {% if not urun_var %}
-<section class="kart bos"><h2>Başlamak için ürünlerinizi aktarın</h2>
-  <p>Fiyat teklifi Excel dosyanızı seçtiğinizde ürünler, müşteriler ve çalışanlar tek seferde gelir.</p>
-  <a class="dugme" href="/ayarlar#excel">Excel'den aktar</a></section>
+<section class="kart bos"><h2>Başlamak için Excel dosyanızı seçin</h2>
+  <p>Stok kartları, müşteri kartları ve fiyatlar tek seferde açılır. Dosya masaüstünde, İndirilenler’de veya Belgeler’de ise program onu açılışta kendisi bulur.</p>
+  <form method="post" action="{{ url_for('ayar_excel') }}" enctype="multipart/form-data" class="excel-sec"><input type="hidden" name="_csrf" value="{{ csrf }}"><input type="hidden" name="fiyat" value="1"><label class="dugme">Excel dosyasını seç<input type="file" name="dosya" accept=".xlsx,.xlsm" data-gonder hidden></label></form></section>
 {% endif %}
 <div class="iki">
   <section><h2>Üretimdeki ve bekleyen işler</h2>

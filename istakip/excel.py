@@ -1,13 +1,17 @@
 """Excel içe/dışa aktarma. Sayfa adına değil, sütun başlıklarına bakar."""
+import logging
+import os
 import re
 import warnings
+import zipfile
 from io import BytesIO
+from pathlib import Path
 
 import openpyxl
 from openpyxl.styles import Font
 
-from . import fiyat
-from .db import Hata, islem, kod_duzelt, sade, sayi
+from . import ayar, fiyat
+from .db import Hata, islem, kod_duzelt, sade, sayi, simdi, yedekle
 from .isler import musteri_ekle, sayim
 
 BASLIK = ["Stok Kodu", "Ürün Açıklaması", "Birim/Adet", "Birim", "Raf", "Mevcut Stok", "Kritik Seviye", "Fiyat Endeksi", "Boy (mm)"]
@@ -158,6 +162,55 @@ def ice_aktar(db, dosya, fiyat_al=False):
         if not bulundu:
             raise Hata("Dosyada 'Stok Kodu / Ürün Açıklaması' veya 'Firma Adı-Ünvanı' başlıkları bulunamadı.")
     return ozet
+
+
+def bul():
+    """Masaüstü, İndirilenler ve Belgeler'deki en yeni teklif Excel'i (bir alt klasöre kadar)."""
+    ev, adaylar = Path.home(), {}
+    kokler = [ayar.BASE, *(k / ad for k in (ev, *ev.glob("OneDrive*")) for ad in (
+        "Desktop", "Masaüstü", "Downloads", "İndirilenler", "Documents", "Belgeler"))]
+    for kok in kokler:
+        for desen in ("*.xlsm", "*/*.xlsm"):
+            try:
+                for y in kok.glob(desen):
+                    if not y.name.startswith("~$"):
+                        adaylar[y.resolve()] = y.stat().st_mtime
+            except OSError:
+                continue
+    for y in sorted(adaylar, key=adaylar.get, reverse=True)[:60]:
+        try:
+            with zipfile.ZipFile(y) as z:
+                sayfalar = set(re.findall(r'<sheet [^>]*?name="([^"]+)"', z.read("xl/workbook.xml").decode("utf-8")))
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            continue
+        if {"NewOrder", "NewProduct", "NewCustomer"} <= sayfalar:
+            return y
+    return None
+
+
+def otomatik(db):
+    """Ürün veya fiyat hiç yoksa Excel'i kendisi bulup kartları açar. Yalnızca bir kez yapar."""
+    var = lambda sorgu: db.execute(sorgu).fetchone() is not None
+    if var("SELECT 1 FROM ayar WHERE anahtar = 'excel_oto'") or (
+            var("SELECT 1 FROM urun") and var("SELECT 1 FROM fiyat_kod")):
+        return None
+    yol = bul()
+    if not yol:
+        return None
+    try:
+        veri = yol.read_bytes()  # Excel'de açık olsa da okunabilir
+        if var("SELECT 1 FROM urun"):
+            yedekle("excel-oncesi.db")
+        o = ice_aktar(db, BytesIO(veri), True)
+    except (OSError, Hata) as e:
+        logging.getLogger("istakip").warning("Excel kendiliğinden aktarılamadı (%s): %s", yol.name, e)
+        return None
+    with islem(db):
+        db.execute("INSERT OR REPLACE INTO ayar VALUES ('excel_oto', ?)", (
+            f"{simdi()}|{yol.name} dosyasından {o['yeni_urun'] + o['guncel_urun']} stok kartı, "
+            f"{db.execute('SELECT COUNT(*) FROM musteri').fetchone()[0]} müşteri kartı ve {o['fiyat']} fiyat alındı."
+            + (f" Aynı kodu taşıdığı için alınmayan ürün: {', '.join(o['cakisan'][:10])}." if o["cakisan"] else ""),))
+    return o
 
 
 def _urun(db, r, kod, ad, ozet):

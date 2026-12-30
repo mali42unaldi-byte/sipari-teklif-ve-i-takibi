@@ -2,11 +2,11 @@
 from datetime import date, datetime, timedelta
 
 from . import fiyat, kesim
-from .db import Hata, islem, sade, sayi
+from .db import Hata, islem, kod_duzelt, sade, sayi
 from .isler import musteri_ekle
 
 DURUM = {"acik": "Bekliyor", "onay": "Onaylandı", "red": "Olumsuz"}
-KALEM = ("urun_id", "kalem_ad", "adet", "birim_miktar", "birim", "birim_fiyat", "elle", "tevkifatli",
+KALEM = ("kod_giris", "urun_id", "kalem_ad", "adet", "birim_miktar", "birim", "birim_fiyat", "elle", "tevkifatli",
          "aciklama", "kesim")
 
 
@@ -46,6 +46,11 @@ def _kalemler(db, f):
     sonuc = []
     for k in kalem_formu(f):
         ad = " ".join(k["kalem_ad"].split())
+        if not k["urun_id"] and k["kod_giris"].strip():  # listeden seçilmeden yazılıp bırakılan kod
+            u = db.execute("SELECT id FROM urun WHERE aktif = 1 AND kod = ?", (kod_duzelt(k["kod_giris"]),)).fetchone()
+            if not u:
+                raise Hata(f"{k['kod_giris'].strip()} kodlu ürün bulunamadı.")
+            k["urun_id"] = u["id"]
         if not ad and not k["urun_id"]:
             continue
         u = db.execute("SELECT * FROM urun WHERE id = ?", (k["urun_id"],)).fetchone() if k["urun_id"] else None

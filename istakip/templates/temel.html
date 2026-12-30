@@ -22,6 +22,7 @@
   ('/teklif', 'teklif', 'Teklifler', yol.startswith('/teklif'), none),
   ('/isler', 'is', 'İş Emirleri', yol.startswith('/isler'), none),
   ('/stok', 'stok', 'Stok', yol.startswith('/stok'), 'azalan'),
+  ('/musteriler', 'kisi', 'Müşteriler', yol.startswith('/musteriler'), none),
   ('/eksikler', 'uyari', 'Eksikler', yol == '/eksikler', 'eksik'),
   ('/fiyatlar', 'fiyat', 'Fiyatlar', yol == '/fiyatlar', none),
   ('/ekran', 'ekran', 'Atölye Ekranı', False, none),
@@ -32,7 +33,7 @@
   <a href="{{ adres }}" {% if loop.index > 4 %}class="genis-menu"{% endif %} {% if secili %}aria-current="page"{% endif %}>{{ ikon(ik) }}<span>{{ ad }}</span>
     {%- if rozet %}<i class="rozet" data-sayi="{{ rozet }}" {% if not sayilar[rozet] %}hidden{% endif %}>{{ sayilar[rozet] }}</i>{% endif %}</a>
   {% endfor %}
-  <a href="/diger" class="dar-menu" {% if yol in ('/diger', '/eksikler', '/fiyatlar') or yol.startswith('/ayarlar') %}aria-current="page"{% endif %}>{{ ikon('diger') }}<span>Diğer</span><i class="rozet" data-sayi="eksik" {% if not sayilar.eksik %}hidden{% endif %}>{{ sayilar.eksik }}</i></a>
+  <a href="/diger" class="dar-menu" {% if yol in ('/diger', '/eksikler', '/fiyatlar') or yol.startswith(('/ayarlar', '/musteriler')) %}aria-current="page"{% endif %}>{{ ikon('diger') }}<span>Diğer</span><i class="rozet" data-sayi="eksik" {% if not sayilar.eksik %}hidden{% endif %}>{{ sayilar.eksik }}</i></a>
 </nav>
 <main id="icerik" {% block canli %}{% endblock %}>
   {% block icerik %}{% endblock %}

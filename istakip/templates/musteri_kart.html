@@ -1,0 +1,17 @@
+{% extends "temel.html" %}{% from "parca.html" import ikon %}
+{% block baslik %}{{ baslik }}{% endblock %}
+{% macro gizli() %}<input type="hidden" name="_csrf" value="{{ csrf }}">{% endmacro %}
+{% block icerik %}
+<a class="geri" href="{{ url_for('musteri_listesi') }}">{{ ikon('geri') }}Müşteriler</a>
+<header class="tepe"><h1>{{ baslik }}</h1>{% if mid %}<div class="dugmeler"><a class="dugme" href="{{ url_for('teklif_yeni', musteri=mid) }}">{{ ikon('arti') }}Teklif</a></div>{% endif %}</header>
+<form method="post" class="form" data-koru>{{ gizli() }}<section class="kart alanlar">
+  <label class="genis">Firma adı / ünvanı<input name="ad" value="{{ m.ad if m }}" required {% if not mid %}autofocus{% endif %}></label>
+  <label class="genis">Adres<input name="adres" value="{{ m.adres if m }}"></label>
+  <label>Yetkili kişi<input name="yetkili" value="{{ m.yetkili if m }}"></label>
+  <label>Telefon<input name="telefon" type="tel" value="{{ m.telefon if m }}"></label></section>
+  <div class="form-alt"><button class="dugme">Kaydet</button></div></form>
+{% if mid %}<div class="iki">
+<section><h2>Teklifler</h2><ul class="kart liste">{% for t in teklifler %}<li class="satir"><a class="ana" href="{{ url_for('teklif_detay', tid=t.id) }}"><b>{{ t.no }}</b><span class="alt">{{ t.tarih|tarih }} · {{ durumlar[t.durum] }}</span></a><span class="miktar"><b>{{ t.genel|para }}</b><small>TL</small></span></li>{% else %}<li class="bos">Teklif yok.</li>{% endfor %}</ul></section>
+<section><h2>İş emirleri</h2><ul class="kart liste">{% for i in isler %}<li class="satir"><a class="ana" href="{{ url_for('is_detay', is_id=i.id) }}"><b>{{ i.no }}</b><span class="alt">{{ i.olusturma|tarih }}</span></a><span class="alt">{{ {'bekliyor': 'Bekliyor', 'uretimde': 'Üretimde', 'hazir': 'Hazır', 'teslim': 'Teslim edildi', 'iptal': 'İptal'}[i.durum] }}</span></li>{% else %}<li class="bos">İş emri yok.</li>{% endfor %}</ul></section></div>
+<form method="post" action="{{ url_for('musteri_sil', mid=mid) }}" class="durum-dugme">{{ gizli() }}<button class="dugme tehlike" data-onay="Bu müşteri kartı silinsin mi?">Müşteri kartını sil</button></form>{% endif %}
+{% endblock %}

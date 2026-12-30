@@ -10,7 +10,7 @@ import pytest
 
 os.environ["ISTAKIP_VERI"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from istakip import ayar, db as vt, fiyat, kesim, web  # noqa: E402
+from istakip import ayar, db as vt, excel, fiyat, kesim, web  # noqa: E402
 
 
 @pytest.fixture
@@ -92,7 +92,7 @@ def test_tum_sayfalar_acilir(c):
     i = c.is_ac(u, acil="1", termin="2020-01-01", notlar="<script>x</script>", telefon="0332 000")
     for yol in ["/", "/ekran", "/isler", "/isler?g=pano", "/isler?s=geciken", "/isler?s=teslim&q=ş", "/isler/yeni",
                 f"/isler/{i}", f"/isler/{i}/duzenle", f"/isler/{i}/yazdir", "/stok", "/stok?s=azalan&p=9",
-                "/teklif", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
+                "/teklif", "/musteriler", "/musteriler?q=a&p=2", "/musteriler/yeni", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
                 f"/api/kesim?olcu=1500x2&urun={u}", "/stok/yeni", f"/stok/{u}", f"/stok/{u}/duzenle", "/ayarlar", "/stok/excel", "/ayarlar/yedek",
                 "/saglik", "/manifest.webmanifest", "/api/urunler?q=pro", "/api/musteriler?q=deneme as"]:
         r = c.get(yol)
@@ -222,7 +222,7 @@ def _fiyat_kur(c):
 
 
 def _teklif(c, satirlar, **ek):
-    alan = dict(urun_id="", kalem_ad="x", adet="1", birim_miktar="", birim="", birim_fiyat="10", elle="0",
+    alan = dict(kod_giris="", urun_id="", kalem_ad="x", adet="1", birim_miktar="", birim="", birim_fiyat="10", elle="0",
                 tevkifatli="1", aciklama="", kesim="")
     veri = {a: [{**alan, **s}[a] for s in satirlar] for a in alan}
     r = c.post("/teklif/yeni", **{**dict(musteri="Deneme A.Ş.", opsiyon="2030-01-01", odeme="0", tevkifat="0"),
@@ -336,3 +336,65 @@ def test_eski_surumden_gecis(degisti):
     assert asama == (["Kesim", "Büküm", "Kaynak", "Boru"] if degisti else
                      ["Testere Kesim", "Lazer Kesim", "Boru Lazer", "Büküm"])
     d.close()
+
+
+def test_kod_yazilip_birakilan_satir_kaybolmaz(c):
+    c.urun("SP501004")
+    s = _teklif(c, [dict(kod_giris="YOK1", kalem_ad="", birim_fiyat="")]).get_data(as_text=True)
+    assert "YOK1 kodlu ürün bulunamadı" in s and 'value="YOK1"' in s
+    assert "SP501004 Profil" in _teklif(c, [dict(kod_giris="sp501004", kalem_ad="")]).get_data(as_text=True)
+    api = c.get("/api/urunler?q=p501004").json
+    assert [(u["kod"], u["tam"]) for u in api] == [("SP501004", False)]
+    assert c.get("/api/urunler?q=sp501004").json[0]["tam"] and len(c.get("/api/urunler?q=").json) == 1
+    assert "/yazdir?oto=1" in _teklif(c, [{}], sonra="yazdir").request.url
+
+
+def test_musteri_karti(c):
+    _teklif(c, [{}], musteri="ÖRNEK Işık Ltd", telefon="0555")
+    _teklif(c, [{}], musteri="örnek ışık ltd")
+    _teklif(c, [{}], musteri="Örnek Işık Ltd Şubesi")
+    s = c.get("/musteriler?q=örnek+0555").get_data(as_text=True)
+    mid = int(re.search(r"/musteriler/(\d+)", s)[1])
+    s = c.get(f"/musteriler/{mid}").get_data(as_text=True)
+    assert "-0001" in s and "-0002" in s and "-0003" not in s
+    s = c.post(f"/musteriler/{mid}", ad="Yeni Ünvan", adres="Konya", yetkili="", telefon="1").get_data(as_text=True)
+    assert "Yeni Ünvan" in s and "-0002" in s
+    assert "-0001" in c.get("/teklif?q=yeni+unvan").get_data(as_text=True)
+    assert "zaten var" in c.post("/musteriler/yeni", ad="yeni ünvan").get_data(as_text=True)
+    assert 'value="Konya"' in c.get(f"/teklif/yeni?musteri={mid}").get_data(as_text=True)
+    c.post(f"/musteriler/{mid}/sil")
+    assert c.get(f"/musteriler/{mid}").status_code == 404 and c.get("/teklif/1").status_code == 200
+
+
+def test_excel_kendiliginden_bulunur(c, tmp_path, monkeypatch):
+    monkeypatch.setattr(excel.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(ayar, "BASE", tmp_path / "yok")
+
+    def yaz(yol, kod, sayfalar=("NewOrder", "NewProduct", "NewCustomer"), zaman=1):
+        yol.parent.mkdir(parents=True, exist_ok=True)
+        k = openpyxl.Workbook()
+        k.active.title = "Home"
+        for ad in sayfalar:
+            k.create_sheet(ad)
+        if "NewProduct" in sayfalar:
+            for satir in (["Stok Kodu", "Ürün Açıklaması", "Birim/Adet", "Birim"], [kod, "Profil", 6, "m"]):
+                k["NewProduct"].append(satir)
+            for satir in (["Firma Adı-Ünvanı", "Adres"], ["Örnek Ltd", "Konya"]):
+                k["NewCustomer"].append(satir)
+        k.save(yol)
+        os.utime(yol, (zaman, zaman))
+    d = vt.baglan()
+    assert excel.otomatik(d) is None
+    yaz(tmp_path / "Desktop" / "ESKI.xlsm", "ESKI")
+    yaz(tmp_path / "OneDrive - Firma" / "Masaüstü" / "Teklif" / "YENI.xlsm", "YENI", zaman=5)
+    yaz(tmp_path / "Downloads" / "baska.xlsm", "BASKA", ("Sayfa1",), zaman=9)
+    (tmp_path / "Documents").mkdir()
+    (tmp_path / "Documents" / "~$YENI.xlsm").write_text("kilit")
+    (tmp_path / "Documents" / "bozuk.xlsm").write_text("bozuk")
+    assert excel.otomatik(d)["yeni_urun"] == 1
+    assert [u[0] for u in d.execute("SELECT kod FROM urun")] == ["YENI"]
+    d.execute("DELETE FROM urun")
+    assert excel.otomatik(d) is None  # bir kez yapılır, silinen kartlar geri gelmez
+    d.close()
+    s = c.get("/").get_data(as_text=True)
+    assert "YENI.xlsm dosyasından 1 stok kartı, 1 müşteri kartı" in s

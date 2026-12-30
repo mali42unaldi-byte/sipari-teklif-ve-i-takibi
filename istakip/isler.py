@@ -349,6 +349,38 @@ def yeniden_ac(db, is_id):
 
 
 # ---------- müşteri ----------
+def musteri_kayitlari(db, tablo, ad):
+    """Bu müşterinin iş emirleri veya teklifleri; yazım farkına (büyük/küçük, Türkçe harf) bakmaz."""
+    anahtar = sade(ad)
+    return [r for r in db.execute(f"SELECT * FROM {tablo} WHERE instr(arama, ?) ORDER BY id DESC", (anahtar,))
+            if sade(r["musteri"]) == anahtar]
+
+
+def musteri_kaydet(db, f, mid=None):
+    ad, adres, yetkili, telefon = (" ".join((f.get(a) or "").split()) for a in ("ad", "adres", "yetkili", "telefon"))
+    anahtar = sade(ad)
+    if not anahtar:
+        raise Hata("Müşteri adı gerekli.")
+    with islem(db):
+        if db.execute("SELECT 1 FROM musteri WHERE anahtar = ? AND id <> ?", (anahtar, mid or 0)).fetchone():
+            raise Hata("Bu adla bir müşteri kartı zaten var.")
+        alan = (ad, adres, yetkili, telefon, sade(f"{ad} {yetkili} {telefon}"), anahtar)
+        if not mid:
+            return db.execute("INSERT INTO musteri (ad, adres, yetkili, telefon, arama, anahtar) "
+                              "VALUES (?,?,?,?,?,?)", alan).lastrowid
+        eski = db.execute("SELECT ad FROM musteri WHERE id = ?", (mid,)).fetchone()
+        if not eski:
+            raise Hata("Müşteri bulunamadı.")
+        if eski["ad"] != ad:  # eski teklif ve işler yeni adla kartta kalsın
+            for tablo in ("is_emri", "teklif"):
+                for r in musteri_kayitlari(db, tablo, eski["ad"]):
+                    db.execute(f"UPDATE {tablo} SET musteri = ?, arama = replace(arama, ?, ?) WHERE id = ?",
+                               (ad, sade(eski["ad"]), anahtar, r["id"]))
+        db.execute("UPDATE musteri SET ad=?, adres=?, yetkili=?, telefon=?, arama=?, anahtar=? WHERE id=?",
+                   (*alan, mid))
+    return mid
+
+
 def musteri_ekle(db, ad, adres="", yetkili="", telefon=""):
     """Yoksa ekler, varsa yalnızca boş alanlarını tamamlar. Yeni eklendiyse True döner."""
     ad, anahtar = " ".join(ad.split()), sade(ad)
