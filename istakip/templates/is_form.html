@@ -1,10 +1,11 @@
-{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani, kalem_ekle %}
+{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani, kalem_ekle, olcu_alani %}
 {% block baslik %}{{ baslik }}{% endblock %}
 {% macro kalem(k) %}
 <div class="kalem">
   <div class="oner"><input name="kalem_ad" value="{{ k.ad if k }}" placeholder="Stok kodu veya ürün adı yazın" aria-label="Ürün" autocomplete="off" data-oner="urunler">
     <input type="hidden" name="urun_id" value="{{ k.urun_id or '' if k }}"><input type="hidden" name="birim_miktar" value="{{ k.birim_miktar if k }}"><input type="hidden" name="birim" value="{{ k.birim if k }}"><small class="stok-bilgi"></small></div>
   <input name="adet" value="{{ k.adet if k }}" inputmode="decimal" placeholder="Adet" aria-label="Adet">
+  {{ olcu_alani(k) }}
   <input name="aciklama" value="{{ k.aciklama if k }}" placeholder="Not (ölçü, kesim…)" aria-label="Satır notu">
   <button type="button" class="simge" data-kalem-sil aria-label="Satırı sil">{{ ikon('sil') }}</button>
   {{ kesim_alani(k) }}

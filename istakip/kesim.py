@@ -1,7 +1,8 @@
 """Testere kesim ölçüleri. Yazım: 1500x2, 850x4  (mm × adet)"""
 import re
 
-from .db import Hata
+from .db import Hata, bicim, sayi
+from .grup import UZUN
 
 BOY = 6000  # mm; ürünün kendi boyu yoksa
 TESTERE = 3  # mm; her kesimde giden pay
@@ -26,6 +27,38 @@ def coz(metin):
 
 def yaz(olculer):
     return ", ".join(f"{b}x{a}" for b, a in olculer)
+
+
+def olcu_bilgi(u):
+    """Satırda ölçü nasıl yazılır: 'm' = boy (metre), 'sac' = en x boy (mm), '' = değişmez."""
+    if not u or u["grup"] not in (*UZUN, "sac") or u["grup"] == "sac" and not (u["en"] and u["boy"]):
+        return dict(tur="", boy=0, en=0, bm=0)
+    return dict(tur="sac" if u["grup"] == "sac" else "m", boy=boy_mm(u), en=u["en"] or 0, bm=u["birim_miktar"])
+
+
+def olcu_coz(metin, u, ad=""):
+    """Satıra yazılan ölçü -> (düzgün yazımı, standart boya oranı)."""
+    m = (metin or "").strip().lower().replace("mm", "").replace(" ", "").replace("*", "x").replace("×", "x")
+    if not m:
+        return "", 1
+    b = olcu_bilgi(u)
+    if not b["tur"]:
+        raise Hata(f"{ad}: bu üründe boy ya da ölçü değiştirilemez.")
+    if b["tur"] == "sac":
+        p = re.fullmatch(r"(\d{2,5})x(\d{2,5})", m)
+        if not p:
+            raise Hata(f"{ad}: sac ölçüsünü en x boy (mm) yazın. Örnek: 1000x2000")
+        return f"{int(p[1])}x{int(p[2])}", int(p[1]) * int(p[2]) / (b["en"] * b["boy"])
+    x = sayi(m.removesuffix("mt").removesuffix("m"), f"{ad} için boy")
+    mm = round(x if x > 100 else x * 1000)  # 5500 de 5,5 de olur
+    if not 0 < mm <= 20000:
+        raise Hata(f"{ad}: boy 0 ile 20 metre arasında olmalı.")
+    return bicim(mm / 1000), mm / b["boy"]
+
+
+def olcu_mm(olcu):
+    """Kayıtlı boy ölçüsü mm; yoksa veya sac ölçüsüyse None."""
+    return round(sayi(olcu) * 1000) if olcu and "x" not in olcu else None
 
 
 def boy_mm(urun):

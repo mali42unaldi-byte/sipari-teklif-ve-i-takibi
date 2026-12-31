@@ -125,6 +125,7 @@ function urunKoy(satir, v) {
   $('[name=birim_miktar]', satir).value = trYaz(v.birim_miktar);
   $('[name=birim]', satir).value = v.birim;
   satir.dataset.fiyatlar = JSON.stringify(v.fiyatlar);
+  olcuKur(satir, v.olcu);
   if (!adet.value) adet.value = '1';
   if (satir.matches('.teklif-kalem')) { elleYap(satir, false); fiyatKoy(satir); }
   kesimBak(satir);
@@ -182,8 +183,9 @@ document.addEventListener('input', e => {
   if (g.dataset.oner === 'urunler') {
     const s = g.closest('.kalem');
     if ($('[name=urun_id]', s).value) {  // seçili ürün bırakıldı: onun ölçü ve fiyatı da gitsin
-      for (const a of ['urun_id', 'birim_miktar', 'birim', 'birim_fiyat', 'kod_giris', 'kalem_ad']) { const h = $(`[name=${a}]`, s); if (h && h !== g) h.value = ''; }
+      for (const a of ['urun_id', 'birim_miktar', 'birim', 'birim_fiyat', 'kod_giris', 'kalem_ad', 'olcu']) { const h = $(`[name=${a}]`, s); if (h && h !== g) h.value = ''; }
       s.dataset.fiyatlar = '[]';
+      olcuKur(s, { tur: '' });
     }
     $('.stok-bilgi', s).textContent = g.name === 'kalem_ad' && g.value.trim() ? 'Listeden seçilmezse stoktan düşülmez' : '';
   }
@@ -301,7 +303,7 @@ async function kesimBak(satir) {
   b.className = 'kesim-bilgi';
   if (!olcu.trim()) { b.textContent = ''; return; }
   let d;
-  try { d = await (await fetch(`/api/kesim?olcu=${encodeURIComponent(olcu)}&urun=${$('[name=urun_id]', satir).value}`)).json(); } catch { return; }
+  try { d = await (await fetch(`/api/kesim?olcu=${encodeURIComponent(olcu)}&urun=${$('[name=urun_id]', satir).value}&boy=${encodeURIComponent($('[name=olcu]', satir).value)}`)).json(); } catch { return; }
   if (g.value !== olcu) return;
   if (d.hata) { b.textContent = d.hata; b.classList.add('kirmizi'); return; }
   const adet = sayiOku($('[name=adet]', satir).value);
@@ -317,6 +319,73 @@ document.addEventListener('input', e => {
   kesimBekle = setTimeout(() => kesimBak(e.target.closest('.kalem')), 250);
 });
 $$('#kalemler .kalem').forEach(kesimBak);
+
+/* ---------- satırda değişken boy / sac ölçüsü ---------- */
+function olcuKur(satir, bilgi) {
+  const g = $('[name=olcu]', satir);
+  if (!g) return;
+  if (bilgi) { g.dataset.bilgi = JSON.stringify(bilgi); g.value = ''; }
+  const b = JSON.parse(g.dataset.bilgi || '{}');
+  g.readOnly = !b.tur;
+  g.tabIndex = b.tur ? 0 : -1;
+  g.placeholder = b.tur === 'm' ? `${trYaz(b.boy / 1000)} m` : b.tur === 'sac' ? `${b.en}x${b.boy}` : '-';
+  g.title = b.tur === 'm' ? 'Boy uzunluğu (metre). Boş bırakırsanız standart boy' : b.tur === 'sac' ? 'En x boy (mm). Boş bırakırsanız standart ölçü' : '';
+}
+function olcuOran(metin, b) {  // sunucudaki olcu_coz ile aynı kurallar
+  const m = metin.toLowerCase().replace(/mm|\s/g, '').replace(/[*×]/g, 'x').replace(/mt?$/, '');
+  if (!m) return 1;
+  if (b.tur === 'sac') { const p = m.match(/^(\d{2,5})x(\d{2,5})$/); return p ? p[1] * p[2] / (b.en * b.boy) : null; }
+  const x = sayiOku(m), mm = Math.round(x > 100 ? x : x * 1000);
+  return mm > 0 && mm <= 20000 ? mm / b.boy : null;
+}
+document.addEventListener('input', e => {
+  if (e.target.name !== 'olcu') return;
+  const satir = e.target.closest('.kalem'), b = JSON.parse(e.target.dataset.bilgi || '{}');
+  const oran = b.tur ? olcuOran(e.target.value, b) : null;
+  e.target.setAttribute('aria-invalid', oran === null);
+  if (oran === null) return;
+  $('[name=birim_miktar]', satir).value = trYaz(Math.round(b.bm * oran * 1e4) / 1e4);
+  if (tForm) hesapla();
+  clearTimeout(kesimBekle);
+  kesimBekle = setTimeout(() => kesimBak(satir), 250);
+});
+$$('#kalemler .kalem').forEach(s => olcuKur(s));
+
+/* ---------- tabloya Excel'den yapıştırma ---------- */
+document.addEventListener('paste', e => {
+  const g = e.target;
+  if (!g.matches || !g.matches('.tablo.giris input')) return;
+  const metin = e.clipboardData.getData('text').replace(/\r/g, '').replace(/\n+$/, '');
+  if (!/[\n\t]/.test(metin)) return;
+  e.preventDefault();
+  const hucreler = tr => $$('input:not([type=hidden])', tr);
+  let tr = g.closest('tr'), n = 0;
+  const bas = hucreler(tr).indexOf(g);
+  for (const satir of metin.split('\n')) {
+    if (!tr) break;
+    satir.split('\t').forEach((x, i) => { const h = hucreler(tr)[bas + i]; if (h) { h.value = x.trim(); n++; } });
+    tr = tr.nextElementSibling;
+  }
+  bildir(`${n} hücre yapıştırıldı. Kaydetmeyi unutmayın.`, 'tamam');
+});
+
+/* ---------- ürün kartında sac kilosu ---------- */
+const urunForm = $('[data-ozgul]') && $('[data-ozgul]').closest('form');
+if (urunForm) {
+  const el = urunForm.elements, grupBak = () => {
+    const sac = el.grup.value === 'sac' || !el.grup.value && /^SAC/i.test(el.kod.value);
+    $$('[data-sac]', urunForm).forEach(x => { x.hidden = !sac; });
+    return sac;
+  };
+  urunForm.addEventListener('input', e => {
+    const sac = grupBak(), al = a => sayiOku(el[a].value);
+    if (sac && ['en', 'boy', 'kalinlik'].includes(e.target.name) && al('en') && al('boy') && al('kalinlik')) {
+      el.birim_miktar.value = trYaz(Math.round(al('en') * al('boy') * al('kalinlik') * $('[data-ozgul]').dataset.ozgul / 1e4) / 100);
+      el.birim.value = 'kg';
+    } else if (e.target.name === 'boy' && el.birim.value === 'm' && al('boy')) el.birim_miktar.value = trYaz(al('boy') / 1000);
+  });
+  grupBak();
+}
 /* liste fiyatı değişince Kaydet düğmesi görünsün */
 document.addEventListener('input', e => { if (e.target.matches('[data-degisen]')) e.target.form.querySelector('button').hidden = e.target.value === e.target.defaultValue; });
 

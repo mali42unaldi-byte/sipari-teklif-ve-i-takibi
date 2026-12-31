@@ -10,7 +10,7 @@ def liste(db):
 def kalemler(db, tid):
     """Takımın parçaları; stoktan silinmiş ürünler gelmez."""
     return [dict(r) for r in db.execute(
-        "SELECT s.id, s.kod, s.ad, s.kullanilabilir, s.birim, s.birim_miktar, s.boy, s.endeks, k.adet "
+        "SELECT s.id, s.kod, s.ad, s.kullanilabilir, s.birim, s.birim_miktar, s.boy, s.endeks, s.grup, s.en, k.adet "
         "FROM takim_kalem k JOIN stok s ON s.id = k.urun_id WHERE k.takim_id = ? ORDER BY k.id", (tid,))]
 
 

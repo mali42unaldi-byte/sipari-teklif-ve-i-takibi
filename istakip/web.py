@@ -17,6 +17,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import __version__, ayar, excel, fiyat, guncelleme, isler, kesim, takim, teklif
 from .db import Hata, baglan, bicim, hazirla, islem, kod_duzelt, sade, sayi, yedekle
+from .grup import GRUP, OZGUL
 
 app = Flask(__name__)
 ACILIS = secrets.token_hex(4)
@@ -154,6 +155,12 @@ def _tarih(m, yil=False):
     d = datetime.strptime(m[:10], "%Y-%m-%d")
     return f"{d.day} {aylar[d.month - 1]}" + (f" {d.year}" if yil or d.year != date.today().year else "") + \
         (f" {m[11:16]}" if len(m) > 10 else "")
+
+
+@app.template_filter("olcu")
+def _olcu(m):
+    """Satıra yazılan boy ya da sac ölçüsünün okunur hali."""
+    return "" if not m else f"Ölçü {m} mm" if "x" in m else f"Boy {m} m"
 
 
 def _ayar(anahtar, varsayilan=""):
@@ -303,8 +310,15 @@ def is_yeni():
         except Hata as e:
             flash(str(e), "hata")
             i = _formdan(request.form)
-    return render_template("is_form.html", i=i, konum=0, teklif=t,
+    return render_template("is_form.html", i=_olculu(i), konum=0, teklif=t,
                            baslik=f"{t['no']} için iş emri" if t else "Yeni iş emri", **_form_verisi())
+
+
+def _olculu(i):
+    for k in i["kalemler"] if i else []:
+        k["olcu_bilgi"] = kesim.olcu_bilgi(
+            db().execute("SELECT * FROM urun WHERE id = ?", (k["urun_id"] or 0,)).fetchone())
+    return i
 
 
 def _yazilir(k):
@@ -329,7 +343,7 @@ def is_duzenle(is_id):
         return redirect(url_for("is_detay", is_id=is_id))
     else:
         i["kalemler"] = [_yazilir(k) for k in i["kalemler"]]
-    return render_template("is_form.html", i=i, konum=konum, baslik=baslik, is_id=is_id, **_form_verisi())
+    return render_template("is_form.html", i=_olculu(i), konum=konum, baslik=baslik, is_id=is_id, **_form_verisi())
 
 
 @app.get("/isler/<int:is_id>")
@@ -374,13 +388,14 @@ def is_ac(is_id):
 SAYFA = 60
 
 
-@app.get("/stok")
 @app.get("/stok/sayim", endpoint="stok_sayim")
+@app.get("/stok")
 def stok_listesi():
     giris = request.path == "/stok/sayim"
     odeme = request.args.get("o", 0, type=int)
     odeme = odeme if odeme in range(5) else 0
     q, azalan = request.args.get("q", "").strip(), request.args.get("s") == "azalan"
+    sec = request.args.get("g") if request.args.get("g") in GRUP else None
     sayfa = max(1, min(request.args.get("p", 1, type=int), 10 ** 6))
     kosul, p = ["1"], []
     if azalan:
@@ -388,25 +403,32 @@ def stok_listesi():
     for kelime in sade(q).split():
         kosul.append("instr(arama, ?)")
         p.append(kelime)
-    k = " AND ".join(kosul)
-    toplam = db().execute(f"SELECT COUNT(*) FROM stok WHERE {k}", p).fetchone()[0]
-    urunler = db().execute(f"SELECT * FROM stok WHERE {k} ORDER BY azalan DESC, kod LIMIT ? OFFSET ?",
-                           (*p, SAYFA, (sayfa - 1) * SAYFA)).fetchall()
+    sayilar = dict(db().execute(f"SELECT grup, COUNT(*) FROM stok WHERE {' AND '.join(kosul)} GROUP BY grup", p).fetchall())
+    if sec:
+        kosul.append("grup = ?")
+        p.append(sec)
+    toplam = sayilar.get(sec, 0) if sec else sum(sayilar.values())
     f = fiyat.Fiyatlar(db())
-    urunler = [{**dict(u), "fiyat": (b := f.birim(u["endeks"], odeme)),
-                "adet_fiyat": None if b is None else b * fiyat.d(u["birim_miktar"])} for u in urunler]
+    urunler = [{**dict(u), "fiyatlar": f.hepsi(u["endeks"], u["grup"]), "olcu": kesim.olcu_bilgi(u)} for u in db().execute(
+        f"SELECT * FROM stok WHERE {' AND '.join(kosul)} ORDER BY azalan DESC, kod LIMIT ? OFFSET ?",
+        (*p, SAYFA, (sayfa - 1) * SAYFA))]
+
+    def yol(**ek):
+        a = {**dict(g=sec, q=q or None, s="azalan" if azalan else None, o=odeme or None, p=None), **ek}
+        return url_for("stok_sayim" if giris else "stok_listesi", **a)
     return render_template("stok_sayim.html" if giris else "stok.html", urunler=urunler, odeme=odeme, odemeler=fiyat.ODEME,
-                           q=q, azalan=azalan, sayfa=sayfa, toplam=toplam,
+                           q=q, azalan=azalan, sec=sec, grup_sayi=sayilar, gruplar=GRUP, yol=yol, sayfa=sayfa, toplam=toplam,
                            sayfa_sayisi=max(1, -(-toplam // SAYFA)))
 
 
 @app.route("/stok/yeni", methods=["GET", "POST"])
 @app.route("/stok/<int:urun_id>/duzenle", methods=["GET", "POST"])
 def urun_form(urun_id=None):
-    u = None
+    sec = request.args.get("g")
+    u = dict(grup=sec, birim="m" if sec in ("profil", "sdm") else "kg") if sec in GRUP else None
     if urun_id:
         u = db().execute("SELECT * FROM stok WHERE id = ?", (urun_id,)).fetchone() or abort(404)
-        u = {**dict(u), "birim_miktar": bicim(u["birim_miktar"]), "kritik": bicim(u["kritik"]), "boy": u["boy"] or ""}
+        u = {**dict(u), "boy": u["boy"] or "", **{a: bicim(u[a]) for a in ("birim_miktar", "kritik", "en", "kalinlik")}}
     if request.method == "POST":
         try:
             yeni = isler.urun_kaydet(db(), request.form, urun_id)
@@ -415,7 +437,8 @@ def urun_form(urun_id=None):
         except Hata as e:
             flash(str(e), "hata")
             u = request.form
-    return render_template("urun_form.html", u=u, urun_id=urun_id, f=fiyat.Fiyatlar(db()))
+    return render_template("urun_form.html", u=u, urun_id=urun_id, f=fiyat.Fiyatlar(db()), gruplar=GRUP,
+                           ozgul=float(_ayar("ozgul", OZGUL)))
 
 
 @app.get("/stok/<int:urun_id>")
@@ -424,10 +447,10 @@ def urun_detay(urun_id):
     hareketler = db().execute("SELECT * FROM stok_hareket WHERE urun_id = ? ORDER BY id DESC LIMIT 100",
                               (urun_id,)).fetchall()
     acik = db().execute(
-        "SELECT i.id, i.no, i.musteri, SUM(k.adet) adet FROM is_kalem k JOIN is_emri i ON i.id = k.is_id "
+        "SELECT i.id, i.no, i.musteri, SUM(COALESCE(k.stok_adet, k.adet)) adet FROM is_kalem k JOIN is_emri i ON i.id = k.is_id "
         "WHERE k.urun_id = ? AND i.durum IN ('bekliyor','uretimde') GROUP BY i.id", (urun_id,)).fetchall()
     return render_template("urun_detay.html", u=u, hareketler=hareketler, acik=acik, odeme=fiyat.ODEME,
-                           fiyatlar=fiyat.Fiyatlar(db()).hepsi(u["endeks"]))
+                           fiyatlar=fiyat.Fiyatlar(db()).hepsi(u["endeks"], u["grup"]), grup=GRUP.get(u["grup"]))
 
 
 @app.post("/stok/<int:urun_id>/hareket")
@@ -454,8 +477,9 @@ def stok_sayim_kaydet():
 
 @app.get("/stok/excel")
 def stok_excel():
-    return send_file(excel.disa_aktar(db()), as_attachment=True,
-                     download_name=f"stok-{date.today().isoformat()}.xlsx")
+    sec = request.args.get("g") if request.args.get("g") in GRUP else None
+    return send_file(excel.disa_aktar(db(), sec), as_attachment=True,
+                     download_name=f"stok-{sec + '-' if sec else ''}{date.today().isoformat()}.xlsx")
 
 
 def _ara(tablo, alanlar, sinir=12):
@@ -472,12 +496,13 @@ def _ara(tablo, alanlar, sinir=12):
 def api_urunler():
     aranan = kod_duzelt(request.args.get("q", ""))
     return jsonify([{**r, "tam": r["kod"] == aranan} for r in _fiyatli(_ara(
-        "stok", "id, kod, ad, kullanilabilir, birim, birim_miktar, boy, endeks"))])
+        "stok", "id, kod, ad, kullanilabilir, birim, birim_miktar, boy, en, grup, endeks"))])
 
 
 def _fiyatli(urunler):
     f = fiyat.Fiyatlar(db())
-    return [{**r, "fiyatlar": f.hepsi(r.pop("endeks")), "boy_mm": kesim.boy_mm(r)} for r in urunler]
+    return [{**r, "fiyatlar": f.hepsi(r.pop("endeks"), r["grup"]), "boy_mm": kesim.boy_mm(r),
+             "olcu": kesim.olcu_bilgi(r)} for r in urunler]
 
 
 @app.get("/api/musteriler")
@@ -492,7 +517,7 @@ def takim_listesi():
     pesin = {}
     for t in takim.liste(db()):
         kl = takim.kalemler(db(), t["id"])
-        tutar = [f.birim(k["endeks"], 0) for k in kl]
+        tutar = [f.birim(k["endeks"], 0, k["grup"]) for k in kl]
         if kl and None not in tutar:
             pesin[t["id"]] = sum(b * fiyat.d(k["adet"]) * fiyat.d(k["birim_miktar"]) for b, k in zip(tutar, kl))
     return render_template("takimlar.html", takimlar=takim.liste(db()), pesin=pesin)
@@ -623,7 +648,7 @@ def ayar_excel():
     if o["cakisan"]:
         flash("Aynı stok kodu farklı ürünlerde kullanılmış, yalnızca ilki alındı. Alınmayanlar: "
               + ", ".join(o["cakisan"][:10]), "hata")
-    return redirect(url_for("ayarlar"))
+    return redirect(_geri() if request.form.get("geri") else url_for("ayarlar"))
 
 
 @app.post("/ayarlar/sifre")
@@ -711,8 +736,9 @@ def teklif_listesi():
 def _teklif_form(t, baslik, tid=None):
     f = fiyat.Fiyatlar(db())
     for k in t["kalemler"]:
-        u = db().execute("SELECT kod, endeks FROM urun WHERE id = ?", (k["urun_id"] or 0,)).fetchone()
-        k["fiyatlar"] = f.hepsi(u["endeks"]) if u else []
+        u = db().execute("SELECT * FROM urun WHERE id = ?", (k["urun_id"] or 0,)).fetchone()
+        k["fiyatlar"] = f.hepsi(u["endeks"], u["grup"]) if u else []
+        k["olcu_bilgi"] = kesim.olcu_bilgi(u)
         k["kod"] = u["kod"] if u else k.get("kod_giris", "")
     return render_template("teklif_form.html", t=t, baslik=baslik, tid=tid, odeme=fiyat.ODEME, kur=float(f.kur),
                            personel=_form_verisi()["personel"], takimlar=takim.liste(db()))
@@ -773,7 +799,7 @@ def teklif_detay(tid):
     t = teklif.oku(db(), tid) or abort(404)
     f = fiyat.Fiyatlar(db())
     degisen = [k for k in t["kalemler"] if not k["elle"] and k["endeks"]
-               and (y := f.birim(k["endeks"], t["odeme"])) is not None and fiyat.d(k["birim_fiyat"]) != y]
+               and (y := f.birim(k["endeks"], t["odeme"], k["grup"])) is not None and fiyat.d(k["birim_fiyat"]) != y]
     return render_template("teklif_detay.html", t=t, odeme=fiyat.ODEME, durumlar=teklif.DURUM,
                            degisen=len(degisen) if t["durum"] == "acik" else 0, kur=float(f.kur),
                            asamalar=_form_verisi()["asamalar"])
@@ -790,7 +816,7 @@ def teklif_siparis(tid):
         *((a, t[a] or "") for a in ("musteri", "yetkili", "telefon", "notlar")),
         ("termin", request.form.get("termin", "")), *(("asama", a) for a in request.form.getlist("asama")),
         *((ad, x) for ad, a in dict(urun_id="urun_id", kalem_ad="ad", adet="adet", birim_miktar="birim_miktar",
-                                    birim="birim", aciklama="aciklama", kesim="kesim").items() for x in al(a))]),
+                                    birim="birim", aciklama="aciklama", kesim="kesim", olcu="olcu").items() for x in al(a))]),
         teklif_id=tid)
     flash("Teklif siparişe dönüştü, ürünler kullanılabilir stoktan düşüldü.", "tamam")
     azalan = db().execute("SELECT kod, kullanilabilir FROM stok WHERE azalan AND id IN "
@@ -825,6 +851,8 @@ def api_kesim():
     u = db().execute("SELECT * FROM urun WHERE id = ?", (request.args.get("urun", type=int) or 0,)).fetchone()
     try:
         olcu, boy = kesim.coz(request.args.get("olcu", "")), kesim.boy_mm(u)
+        if request.args.get("boy", "").strip():
+            boy = kesim.olcu_mm(kesim.olcu_coz(request.args["boy"], u, "Satır")[0]) or boy
         return jsonify({**kesim.plan(olcu, boy), "boy_mm": boy})
     except Hata as e:
         return jsonify(hata=str(e))
@@ -840,10 +868,9 @@ def fiyatlar():
         "fiyatlar.html", f=f, odeme=fiyat.ODEME, q=q, tl={k: f.kod_tl(k) for k in f.kodlar},
         liste=[(k, v, [f.birim(k, o) for o in range(5)]) for k, v in sorted(f.liste.items())
                if all(a in sade(k) for a in aranan)],
-        oran_ad=dict(profil="Profil ve sanayi borusu iskontosu", sdm="SDM boru iskontosu",
-                     vade="Sac, lama, köşebent vade farkı"),
+        oran_ad=fiyat.ORAN_AD,
         fiyatsiz=[dict(u) for u in db().execute("SELECT id, kod, ad, endeks FROM stok ORDER BY kod")
-                  if f.birim(u["endeks"]) is None])
+                  if f.birim(u["endeks"]) is None], ozgul=float(_ayar("ozgul", OZGUL)))
 
 
 @app.post("/fiyatlar/kur")
@@ -859,14 +886,18 @@ def fiyat_oran():
     oranlar = {a: [sayi(request.form.get(f"{a}_{i}"), "Oran", 0) for i in range(5)] for a in fiyat.ORAN_BOS}
     with islem(db()) as d:
         fiyat.oran_yaz(d, oranlar)
+        ozgul = sayi(request.form.get("ozgul"), "Sac özgül ağırlığı", OZGUL)
+        if not 1 <= ozgul <= 25:
+            raise Hata("Sac özgül ağırlığı 1 ile 25 arasında olmalı.")
+        fiyat.ayar_yaz(d, "ozgul", ozgul)
     flash("Oranlar kaydedildi.", "tamam")
     return redirect(url_for("fiyatlar"))
 
 
 @app.post("/fiyatlar/kod")
 def fiyat_kod():
-    eski = request.form.get("eski") or None
-    if request.form.get("sil"):
+    eski = request.values.get("eski") or None
+    if request.values.get("sil"):
         with islem(db()) as d:
             if d.execute("SELECT 1 FROM fiyat_kod WHERE baz = ?", (eski,)).fetchone() or d.execute(
                     "SELECT 1 FROM urun WHERE aktif = 1 AND endeks = ?", (eski,)).fetchone():
@@ -874,21 +905,43 @@ def fiyat_kod():
             d.execute("DELETE FROM fiyat_kod WHERE kod = ?", (eski,))
     else:
         fiyat.kod_kaydet(db(), request.form, eski)
-    flash("Fiyat kodu kaydedildi." if not request.form.get("sil") else "Fiyat kodu silindi.", "tamam")
+    flash("Fiyat kodu kaydedildi." if not request.values.get("sil") else "Fiyat kodu silindi.", "tamam")
+    return redirect(url_for("fiyatlar") + "#kodlar")
+
+
+@app.post("/fiyatlar/kodlar")
+def fiyat_kodlar():
+    n = fiyat.kodlar_kaydet(db(), request.form)
+    flash(f"{n} fiyat kodu kaydedildi." if n else "Değişen satır yok.", "tamam")
     return redirect(url_for("fiyatlar") + "#kodlar")
 
 
 @app.post("/fiyatlar/liste")
 def fiyat_liste():
-    kod, tutar = kod_duzelt(request.form.get("kod")), sayi(request.form.get("fiyat"), "Liste fiyatı")
-    if kod[:2] not in ("SP", "SB") and not kod.startswith("SDM"):
-        raise Hata("Liste kodu SP, SB veya SDM ile başlamalı.")
-    if tutar <= 0:
-        raise Hata("Liste fiyatı sıfırdan büyük olmalı.")
-    with islem(db()) as d:
-        d.execute("INSERT OR REPLACE INTO liste_fiyat VALUES (?,?)", (kod, tutar))
-    flash(f"{kod} fiyatı kaydedildi.", "tamam")
+    n = fiyat.liste_kaydet(db(), request.form)
+    flash(f"{n} liste fiyatı kaydedildi." if n else "Değişen satır yok.", "tamam")
     return redirect(url_for("fiyatlar", q=request.form.get("q") or None) + "#liste")
+
+
+@app.get("/fiyatlar/excel")
+def fiyat_excel():
+    return send_file(excel.fiyat_disa_aktar(db()), as_attachment=True,
+                     download_name=f"fiyatlar-{date.today().isoformat()}.xlsx")
+
+
+@app.post("/fiyatlar/excel")
+def fiyat_excel_yukle():
+    dosya = request.files.get("dosya")
+    if not dosya or not dosya.filename:
+        raise Hata("Önce bir Excel dosyası seçin.")
+    yedekle("fiyat-oncesi.db")
+    f = excel.fiyat_ice_aktar(db(), dosya.stream)
+    flash(f"Fiyatlar güncellendi: {len(f['liste'])} liste fiyatı, {len(f['kodlar'])} fiyat kodu"
+          + (", iskonto oranları" if f["oran"] else "") + (", dolar kuru" if f["kur"] else "") + ".", "tamam")
+    if f["atlanan"]:
+        flash(f"{len(f['atlanan'])} satır alınmadı (kod SP, SB, SDM ile başlamalı, fiyat sayı olmalı): "
+              + ", ".join(f["atlanan"][:8]), "hata")
+    return redirect(url_for("fiyatlar") + "#liste")
 
 
 @app.post("/fiyatlar/zam")

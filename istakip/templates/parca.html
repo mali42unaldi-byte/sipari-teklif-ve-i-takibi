@@ -71,6 +71,10 @@
 <div class="kesim-alan"><input name="kesim" value="{{ k.kesim if k }}" placeholder="Kesim ölçüleri: 1500x2, 850x4 (mm x adet)" aria-label="Kesim ölçüleri" data-kesim autocomplete="off"><small class="kesim-bilgi"></small></div>
 {%- endmacro %}
 
+{% macro olcu_alani(k) -%}
+{% set b = k.olcu_bilgi if k and k.olcu_bilgi else {'tur': ''} %}<input name="olcu" value="{{ k.olcu if k }}" aria-label="Boy veya sac ölçüsü" autocomplete="off" data-bilgi="{{ b|tojson|forceescape }}">
+{%- endmacro %}
+
 {% macro kalem_ekle(takimlar) -%}
 <div class="ekle-satir"><button type="button" class="dugme sade" id="kalem-ekle">{{ ikon('arti') }}Satır ekle</button>
   {% if takimlar %}<div class="yan-yana" id="takim-ekle"><select aria-label="Takım"><option value="">Takım seçin</option>{% for t in takimlar %}<option value="{{ t.id }}">{{ t.ad }}</option>{% endfor %}</select><input value="1" inputmode="decimal" aria-label="Kaç takım" title="Kaç takım" data-takim-adet><button type="button" class="dugme sade">Takım ekle</button></div>{% endif %}</div>

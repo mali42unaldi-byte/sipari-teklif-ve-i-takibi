@@ -92,7 +92,7 @@ def test_tum_sayfalar_acilir(c):
     i = c.is_ac(u, acil="1", termin="2020-01-01", notlar="<script>x</script>", telefon="0332 000")
     for yol in ["/", "/ekran", "/isler", "/isler?g=pano", "/isler?s=geciken", "/isler?s=teslim&q=ş", "/isler/yeni",
                 f"/isler/{i}", f"/isler/{i}/duzenle", f"/isler/{i}/yazdir", "/stok", "/stok?s=azalan&p=9",
-                "/teklif", "/musteriler", "/musteriler?q=a&p=2", "/musteriler/yeni", "/takimlar", "/takimlar/yeni", "/stok/sayim", "/stok?o=4", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
+                "/teklif", "/musteriler", "/musteriler?q=a&p=2", "/musteriler/yeni", "/takimlar", "/takimlar/yeni", "/stok/sayim", "/stok?o=4", "/stok?g=sac", "/stok/yeni?g=sac", "/stok/excel?g=sac", "/fiyatlar/excel", "/teklif?s=tumu&q=a", "/teklif/yeni", "/fiyatlar", "/eksikler", "/diger", "/isler?s=eksik",
                 f"/api/kesim?olcu=1500x2&urun={u}", "/stok/yeni", f"/stok/{u}", f"/stok/{u}/duzenle", "/ayarlar", "/stok/excel", "/ayarlar/yedek",
                 "/saglik", "/manifest.webmanifest", "/api/urunler?q=pro", "/api/musteriler?q=deneme as"]:
         r = c.get(yol)
@@ -223,7 +223,7 @@ def _fiyat_kur(c):
 
 def _teklif(c, satirlar, **ek):
     alan = dict(kod_giris="", urun_id="", kalem_ad="x", adet="1", birim_miktar="", birim="", birim_fiyat="10", elle="0",
-                tevkifatli="1", aciklama="", kesim="")
+                tevkifatli="1", aciklama="", kesim="", olcu="")
     veri = {a: [{**alan, **s}[a] for s in satirlar] for a in alan}
     r = c.post("/teklif/yeni", **{**dict(musteri="Deneme A.Ş.", opsiyon="2030-01-01", odeme="0", tevkifat="0"),
                                   **veri, **ek})
@@ -267,7 +267,7 @@ def test_tekliften_is_emrine(c):
     assert "2.629,73" in s and "1500x2, 850x4" in s  # (3*6*80,08 + 750) * 1,2
     tid = int(r.request.path.rsplit("/", 1)[1])
     assert "sonradan değişti" not in s
-    c.post("/fiyatlar/liste", kod="SP505015", fiyat="200")
+    c.post("/fiyatlar/liste", kod="SP505015", fiyat="200", eski="100,1")
     assert "sonradan değişti" in c.get(f"/teklif/{tid}").get_data(as_text=True)
     for yol in ("duzenle", "yazdir", "fatura"):
         assert c.get(f"/teklif/{tid}/{yol}").status_code == 200
@@ -454,3 +454,86 @@ def test_siparis_ve_toplu_stok(c):
     c.post(f"/isler/{is_id}/asama", hedef=2, konum=0)
     assert oku(a) == (6, 6, 1)
     d.close()
+
+
+def test_gruplar_ve_ebat():
+    from istakip.grup import ebat_bul, grup_bul
+    for kod, endeks, beklenen in [("SP505", "SP505", "profil"), ("SB1023", "SB1023", "profil"), ("SB12", "SDM12", "sdm"),
+                                  ("SK40", "KB1", "kosebent"), ("SL508", "LM1", "lama"), ("SU120", "NP1", "npu"),
+                                  ("SAC1", "SC4", "sac"), ("110P", "SP1501505", "tarim"), ("KULAK", "KRK6", "tarim"),
+                                  ("BICAK", "KBC1", "tarim"), ("LSAC", "KSM1", "hizmet"), ("SK50", "", "kosebent")]:
+        assert grup_bul(kod, endeks) == beklenen, kod
+    assert ebat_bul("sac", "1500x3000x2,5 mm Sac") == (1500, 3000, 2.5)
+    assert ebat_bul("sac", "1200x240x4 mm Sac", 89.5) == (None, None, None)
+    assert ebat_bul("npu", "NPU Demiri - 6,9 metre") == (None, 6900, None)
+
+
+def test_degisken_boy_ve_sac(c):
+    _fiyat_kur(c)
+    c.post("/stok/yeni", kod="SK40", ad="Köşebent", birim="kg", birim_miktar="15", mevcut="10", kritik="0", endeks="SC4")
+    c.post("/stok/yeni", kod="SAC1", ad="Sac", grup="sac", en="1000", boy="2000", kalinlik="2", mevcut="5", endeks="SC4")
+    k, s = c.stok("SK40"), c.stok("SAC1")
+    assert (k["grup"], s["birim"], s["birim_miktar"]) == ("kosebent", "kg", 31.44)
+    d = vt.baglan()
+    fiyat.oran_yaz(d, dict(kosebent=[10, 0, 0, 0, 0]))
+    f = fiyat.Fiyatlar(d)
+    assert (f.birim("SC4", 0, "kosebent"), f.birim("SC4", 0, "sac")) == (18, 20) and f.oran["profil"][0] == 20
+    _teklif(c, [dict(urun_id=k["id"], adet="2", olcu="3", kesim="2900"), dict(urun_id=s["id"], adet="1", olcu="1000 x 1000")])
+    t = d.execute("SELECT MAX(id) FROM teklif").fetchone()[0]
+    assert [tuple(r) for r in d.execute("SELECT birim_miktar, olcu FROM teklif_kalem WHERE teklif_id = ?", (t,))] == \
+        [(7.5, "3"), (15.72, "1000x1000")]
+    assert "Boy 3 m" in c.get(f"/teklif/{t}/yazdir").get_data(as_text=True)
+    c.post(f"/teklif/{t}/siparis")
+    # 2 x 3 m = 1 standart boy, yarım sac = 0,5 adet
+    assert (c.stok("SK40")["kullanilabilir"], c.stok("SAC1")["kullanilabilir"]) == (9, 4.5)
+    is_id = d.execute("SELECT MAX(id) FROM is_emri").fetchone()[0]
+    c.post(f"/isler/{is_id}/asama", hedef=1, konum=0)
+    assert (c.stok("SK40")["mevcut"], c.stok("SAC1")["mevcut"]) == (9, 4.5)
+    for satir, hata in [(dict(urun_id=k["id"], olcu="25"), "20 metre"), (dict(urun_id=s["id"], olcu="5"), "en x boy"),
+                        (dict(urun_id=k["id"], olcu="3", kesim="4000"), "çıkmaz"), (dict(olcu="3"), "değiştirilemez")]:
+        assert hata in _teklif(c, [satir]).get_data(as_text=True), hata
+    d.close()
+
+
+def test_toplu_fiyat(c):
+    _fiyat_kur(c)
+    bos = dict(ad="", dolar="", tl="", baz="", carpan="")
+    def kodlar(*satirlar):
+        return c.post("/fiyatlar/kodlar", **{a: [s.get(a, "") for s in satirlar] for a in ("eski", "kod", *bos)}).get_data(as_text=True)
+    assert "2 fiyat kodu" in kodlar(dict(eski="Sac|0,5|||", kod="SC4", ad="Sac", dolar="0,75"), dict(kod="YENİ", ad="Yeni", tl="5"), bos)
+    assert "geri dönüyor" in kodlar(dict(eski="x", kod="SC4", ad="Sac", baz="KPC"))
+    d = vt.baglan()
+    assert fiyat.Fiyatlar(d).kod_tl("SC4") == 30 and fiyat.Fiyatlar(d).kod_tl("YENİ") == 5
+    r = c.post("/fiyatlar/liste", kod=["SP505015", "sdm12", ""], fiyat=["100,1", "55", ""], eski=["100,1", "", ""])
+    assert "1 liste fiyatı" in r.get_data(as_text=True)
+    # indir, değiştir, geri yükle
+    k = openpyxl.load_workbook(BytesIO(c.get("/fiyatlar/excel").data))
+    k["Liste Fiyatları"].append(["SP99", "1.234,50"])
+    k["Liste Fiyatları"].append(["XX1", 5])
+    next(r for r in k["Fiyat Kodları"].iter_rows() if r[0].value == "SC4")[2].value = 1
+    k["Kur ve Oranlar"]["A2"] = 50
+    k["Kur ve Oranlar"]["B8"] = 12
+    b = BytesIO(); k.save(b); b.seek(0)
+    s = c.post("/fiyatlar/excel", dosya=(b, "f.xlsx")).get_data(as_text=True)
+    assert "3 liste fiyatı" in s and "XX1" in s
+    f = fiyat.Fiyatlar(d)
+    assert f.liste["SP99"] == 1234.5 and f.kod_tl("SC4") == 50 and f.oran["kosebent"][0] == 12 and f.oran["profil"][0] == 20
+    assert f.kod_tl("KPC") == (50 + 10) * 100
+    b = BytesIO(); k = openpyxl.Workbook(); k.active.append(["Stok Kodu", "Liste Fiyatı"]); k.active.append(["SP99", 7]); k.save(b); b.seek(0)
+    c.post("/fiyatlar/excel", dosya=(b, "f.xlsx"))
+    f = fiyat.Fiyatlar(d)
+    assert f.liste["SP99"] == 7 and f.kur == 50
+    d.close()
+
+
+def test_stok_excel_araya_giren_hareketi_ezmez(c):
+    u = c.urun("SP1", "10")
+    k = openpyxl.load_workbook(BytesIO(c.get("/stok/excel").data))
+    c.post(f"/stok/{u}/hareket", tur="cikis", miktar="4")
+    k.active["H2"] = "SP1"
+    k.active.append(["SAC9", "1000x2000x1 mm Sac", None, None, None, 3])
+    b = BytesIO(); k.save(b); b.seek(0)
+    c.post("/ayarlar/excel", dosya=(b, "s.xlsx"), geri="/stok")
+    assert c.stok("SP1")["mevcut"] == 6 and c.stok("SP1")["endeks"] == "SP1"
+    s = c.stok("SAC9")
+    assert (s["grup"], s["en"], s["boy"], s["birim_miktar"], s["mevcut"]) == ("sac", 1000, 2000, 15.72, 3)

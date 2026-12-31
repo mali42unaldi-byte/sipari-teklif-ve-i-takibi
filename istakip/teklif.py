@@ -7,7 +7,7 @@ from .isler import musteri_ekle
 
 DURUM = {"acik": "Bekliyor", "onay": "Onaylandı", "red": "Olumsuz"}
 KALEM = ("kod_giris", "urun_id", "kalem_ad", "adet", "birim_miktar", "birim", "birim_fiyat", "elle", "tevkifatli",
-         "aciklama", "kesim")
+         "aciklama", "kesim", "olcu")
 
 
 def oku(db, tid):
@@ -17,7 +17,7 @@ def oku(db, tid):
         return None
     t = dict(r)
     t["kalemler"] = [dict(k) for k in db.execute(
-        "SELECT k.*, u.endeks FROM teklif_kalem k LEFT JOIN urun u ON u.id = k.urun_id "
+        "SELECT k.*, u.endeks, u.grup FROM teklif_kalem k LEFT JOIN urun u ON u.id = k.urun_id "
         "WHERE teklif_id = ? ORDER BY k.id", (tid,))]
     for k in t["kalemler"]:
         k["miktar"] = float(fiyat.d(k["adet"]) * fiyat.d(k["birim_miktar"]))
@@ -37,6 +37,8 @@ def _tarih(m, ad):
 
 def kalem_formu(f):
     alan = [f.getlist(a) for a in KALEM]
+    if not alan[-1]:  # güncellemeden önce açılmış sayfa
+        alan[-1] = [""] * len(alan[0])
     if len({len(a) for a in alan}) != 1:
         raise Hata("Teklif satırları okunamadı, sayfayı yenileyin.")
     return [dict(zip(KALEM, s)) for s in zip(*alan)]
@@ -61,13 +63,16 @@ def _kalemler(db, f):
         bf = sayi(k["birim_fiyat"], f"{ad} için birim fiyat")
         if adet <= 0 or bm <= 0 or bf < 0:
             raise Hata(f"{ad}: adet ve birim/adet sıfırdan büyük, fiyat sıfır veya büyük olmalı.")
+        ebat, oran = kesim.olcu_coz(k["olcu"], u, ad or (u["ad"] if u else ""))
+        if oran != 1 and not k["birim_miktar"].strip():
+            bm = round(bm * oran, 4)
         olcu = kesim.coz(k["kesim"])
         if olcu:
-            kesim.plan(olcu, kesim.boy_mm(u))  # boydan uzun parçayı yakala
+            kesim.plan(olcu, kesim.olcu_mm(ebat) or kesim.boy_mm(u))  # boydan uzun parçayı yakala
         sonuc.append(dict(urun_id=u["id"] if u else None, kod=u["kod"] if u else "", ad=ad or u["ad"], adet=adet,
                           birim=(k["birim"].strip() or (u["birim"] if u else "ad"))[:12], birim_miktar=bm,
                           birim_fiyat=bf, elle=int(k["elle"] == "1"), tevkifatli=int(k["tevkifatli"] != "0"),
-                          aciklama=k["aciklama"].strip()[:200], kesim=kesim.yaz(olcu)))
+                          aciklama=k["aciklama"].strip()[:200], kesim=kesim.yaz(olcu), olcu=ebat))
     if not sonuc:
         raise Hata("En az bir ürün satırı ekleyin.")
     return sonuc

@@ -6,6 +6,8 @@ Sac, profil, boru satışı ve kesim-büküm işleri için teklif, stok ve iş e
 - **Fiyatlar:** dolar kuru, vade ve iskonto oranları, sac/lama/köşebent endeksleri, profil ve boru listesi
 - **Kesim ölçüleri:** `1500x2, 850x4` yazılır; kaç boy gerektiği hesaplanır
 - **Eksikler:** siparişi alınmış ama stokta olmayan ürünler ve tedarikçiden beklenenler
+- **Stok grupları:** profil, SDM boru, köşebent, lama, NPU, sac ve makine parçaları; satırda değişken boy ve sac ölçüsü
+- **Toplu giriş:** stok ve fiyatlar Excel ile indirilip geri yüklenir, tablolara Excel'den yapıştırılır
 - **Takımlar:** birlikte satılan parçalar tek seçimle teklife veya iş emrine eklenir
 - **Müşteri kartları:** adres, yetkili, telefon; müşterinin bütün teklifleri ve iş emirleri
 - **Stok:** giriş, çıkış, sayım, raf ve hareket geçmişi

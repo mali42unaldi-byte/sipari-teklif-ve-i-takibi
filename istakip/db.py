@@ -5,7 +5,7 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import date, datetime
 
-from . import ayar
+from . import ayar, grup
 
 DB = ayar.VERI / "istakip.db"
 YEDEK = ayar.VERI / "yedek"
@@ -112,6 +112,26 @@ CREATE TABLE takim_kalem (
   id INTEGER PRIMARY KEY, takim_id INTEGER NOT NULL REFERENCES takim(id) ON DELETE CASCADE,
   urun_id INTEGER NOT NULL REFERENCES urun(id), adet REAL NOT NULL DEFAULT 1);
 CREATE INDEX ix_takim_kalem ON takim_kalem(takim_id);
+""", """
+-- 1.5: stok grupları, sac ölçüsü, satırda değişken boy (stok_adet: stoktaki standart boy karşılığı)
+ALTER TABLE urun ADD COLUMN grup TEXT NOT NULL DEFAULT '';
+ALTER TABLE urun ADD COLUMN en REAL;
+ALTER TABLE urun ADD COLUMN kalinlik REAL;
+UPDATE urun SET grup = grup_bul(kod, endeks);
+UPDATE urun SET en = ebat(grup, ad, birim_miktar, 0), kalinlik = ebat(grup, ad, birim_miktar, 2) WHERE grup = 'sac';
+UPDATE urun SET boy = ebat(grup, ad, birim_miktar, 1) WHERE boy IS NULL;
+ALTER TABLE teklif_kalem ADD COLUMN olcu TEXT NOT NULL DEFAULT '';
+ALTER TABLE is_kalem ADD COLUMN olcu TEXT NOT NULL DEFAULT '';
+ALTER TABLE is_kalem ADD COLUMN stok_adet REAL;
+DROP VIEW stok;
+CREATE VIEW stok AS
+  SELECT t.*, (t.kullanilabilir < 0 OR (t.kritik > 0 AND t.kullanilabilir <= t.kritik)) AS azalan
+  FROM (SELECT u.*, COALESCE(a.m, 0) AS ayrilan, ROUND(u.mevcut - COALESCE(a.m, 0), 4) AS kullanilabilir,
+          (SELECT COALESCE(SUM(miktar), 0) FROM tedarik WHERE urun_id = u.id AND geldi IS NULL) AS yolda
+        FROM urun u LEFT JOIN (
+          SELECT k.urun_id, SUM(COALESCE(k.stok_adet, k.adet)) AS m FROM is_kalem k JOIN is_emri i ON i.id = k.is_id
+          WHERE i.durum IN ('bekliyor','uretimde') GROUP BY k.urun_id) a ON a.urun_id = u.id
+        WHERE u.aktif = 1) t;
 """]
 
 
@@ -139,6 +159,8 @@ def hazirla():
     db = baglan()
     try:
         db.execute("PRAGMA journal_mode=WAL")
+        db.create_function("grup_bul", 2, grup.grup_bul)
+        db.create_function("ebat", 4, lambda g, ad, kilo, i: grup.ebat_bul(g, ad, kilo)[i])
         v = db.execute("PRAGMA user_version").fetchone()[0]
         for i in range(v, len(SEMA)):
             db.executescript(f"BEGIN;{SEMA[i]};PRAGMA user_version={i + 1};COMMIT;")

@@ -2,7 +2,7 @@
 {% block baslik %}{{ u.kod }}{% endblock %}{% block canli %}data-canli{% endblock %}
 {% block icerik %}
 <a class="geri" href="{{ url_for('stok_listesi') }}">{{ ikon('geri') }}Stok</a>
-<header class="tepe"><div><h1>{{ u.ad }}</h1><p class="alt">{{ u.kod }}{% if u.raf %} · Raf {{ u.raf }}{% endif %} · 1 adet = {{ u.birim_miktar|sayi }} {{ u.birim }}</p></div>
+<header class="tepe"><div><h1>{{ u.ad }}</h1><p class="alt">{{ u.kod }}{% if grup %} · {{ grup }}{% endif %}{% if u.raf %} · Raf {{ u.raf }}{% endif %} · 1 adet = {{ u.birim_miktar|sayi }} {{ u.birim }}</p></div>
   <a class="dugme sade" href="{{ url_for('urun_form', urun_id=u.id) }}">Düzenle</a></header>
 {% if u.azalan %}<p class="serit {{ 'kirmizi' if u.kullanilabilir < 0 else 'turuncu' }}">{{ ikon('uyari') }}{{ 'Açık iş emirlerine stok yetmiyor' if u.kullanilabilir < 0 else 'Stok kritik seviyede' }}</p>{% endif %}
 <section class="kutular">

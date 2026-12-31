@@ -1,4 +1,4 @@
-{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani, kalem_ekle %}
+{% extends "temel.html" %}{% from "parca.html" import ikon, kesim_alani, kalem_ekle, olcu_alani %}
 {% block baslik %}{{ baslik }}{% endblock %}
 {% macro kalem(k) %}
 <div class="kalem teklif-kalem" data-fiyatlar="{{ (k.fiyatlar if k else [])|tojson|forceescape }}">
@@ -6,6 +6,7 @@
   <label class="oner ad"><span>Ürün açıklaması</span><input name="kalem_ad" value="{{ k.ad if k }}" aria-label="Ürün açıklaması" autocomplete="off" data-oner="urunler">
     <input type="hidden" name="urun_id" value="{{ k.urun_id or '' if k }}"><input type="hidden" name="elle" value="{{ '1' if k and k.elle else '0' }}"></label>
   <label><span>Adet</span><input name="adet" value="{{ k.adet if k }}" inputmode="decimal" aria-label="Adet"></label>
+  <label><span>Boy / ölçü</span>{{ olcu_alani(k) }}</label>
   <label><span>Birim/adet</span><input name="birim_miktar" value="{{ k.birim_miktar if k }}" inputmode="decimal" aria-label="Birim/adet"></label>
   <label><span>Birim</span><input name="birim" value="{{ k.birim if k }}" list="birimler" aria-label="Birim"></label>
   <label><span>Birim fiyat</span><input name="birim_fiyat" value="{{ k.birim_fiyat if k }}" inputmode="decimal" aria-label="Birim fiyat"></label>
